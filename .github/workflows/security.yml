@@ -69,9 +69,9 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.22.3
 
       - name: Check licenses
         run: cargo deny check licenses
@@ -152,9 +152,9 @@ jobs:
           sudo apt-get install -y libssl-dev pkg-config
 
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
-          tool: cargo-semver-checks@0.51.0
+          tool: cargo-semver-checks@0.52.0
 
       - name: Run semver checks
         run: cargo semver-checks check-release --all-features

@@ -34,3 +34,6 @@ wildcards = "allow"
 [sources]
 unknown-registry = "warn"
 unknown-git = "warn"
+
+[advisories]
+unmaintained = "all"
