@@ -25,16 +25,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     dpkg-query -s ca-certificates > /ca-certificates.status && \
     rm -rf /var/lib/apt/lists/*
 
-# Verified Rust 1.100.0 on Alpine 3.24 (musl); multi-arch index digest
-FROM rust:1.100.0-alpine3.24@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS rust-base
+# Verified Rust 1.100.1 on Alpine 3.24 (musl); multi-arch index digest
+FROM rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS rust-base
 
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 
 # Install the source-requested components as root before unprivileged builds.
-ENV RUST_VERSION=1.100.0
-RUN rustup component add --toolchain 1.100.0 clippy rustfmt \
-    && rustup default 1.100.0 \
-    && test "$(rustc --version | cut -d ' ' -f 2)" = "1.100.0"
+ENV RUST_VERSION=1.100.1
+RUN rustup component add --toolchain 1.100.1 clippy rustfmt \
+    && rustup default 1.100.1 \
+    && test "$(rustc --version | cut -d ' ' -f 2)" = "1.100.1"
 
 ARG VERSION=0.0.0
 ARG BUILD_DATE=unknown
