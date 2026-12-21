@@ -51,6 +51,8 @@ pub mod file_behaviours;
 pub mod files;
 pub mod graphs;
 pub mod groups;
+#[cfg(feature = "gti")]
+pub mod gti;
 pub mod ioc_stream;
 pub mod ip_addresses;
 pub mod iterator_utils;
