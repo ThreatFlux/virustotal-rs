@@ -126,3 +126,35 @@ fn url_delta_supports_singular_plural_and_null_relationships() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn batch_limit_preserves_filter_and_opaque_cursor() {
+    let server = MockServer::start().await;
+    let api = api(&server);
+    Mock::given(path("/collections/report-x/files/download/batch"))
+        .and(query_param("limit", "100"))
+        .and(query_param("filter_query", "type:peexe AND positives:5+"))
+        .and(query_param("cursor", "next+/=&"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data":[], "meta":{"cursor":"another+/=&"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let page = api
+        .batch_with_limit(
+            "report-x",
+            IocKind::File,
+            Some("type:peexe AND positives:5+"),
+            Some("next+/=&"),
+            Some(100),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.meta.cursor.as_deref(), Some("another+/=&"));
+    assert!(
+        api.batch_with_limit("report-x", IocKind::File, None, None, Some(0))
+            .await
+            .is_err()
+    );
+}

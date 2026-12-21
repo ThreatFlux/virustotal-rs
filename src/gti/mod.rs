@@ -191,10 +191,31 @@ impl GtiClient {
         filter: Option<&str>,
         cursor: Option<&str>,
     ) -> Result<Page<Indicator>> {
+        self.batch_with_limit(id, kind, filter, cursor, None).await
+    }
+
+    /// Request a smaller batch when the service default could exceed the 64 MiB
+    /// page guard. Pass the same limit and filter when following a cursor.
+    pub async fn batch_with_limit(
+        &self,
+        id: &str,
+        kind: IocKind,
+        filter: Option<&str>,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<Page<Indicator>> {
+        if limit == Some(0) {
+            return Err(Error::bad_request("GTI batch limit must be positive"));
+        }
+        let limit = limit.map(|value| value.to_string());
         let path = format!("{}/{}/download/batch", collection_path(id)?, kind.plural());
         self.json(&query(
             &path,
-            &[("filter_query", filter), ("cursor", cursor)],
+            &[
+                ("filter_query", filter),
+                ("cursor", cursor),
+                ("limit", limit.as_deref()),
+            ],
         ))
         .await
     }

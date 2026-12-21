@@ -5,6 +5,8 @@ use futures_util::TryStreamExt;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio_util::io::StreamReader;
 
+const MAX_RECORD: usize = 8 * 1024 * 1024;
+
 /// A truncated package is an error. Commit the hour only after reaching clean EOF.
 pub struct DeltaReader {
     input: Box<dyn AsyncBufRead + Unpin + Send>,
@@ -26,26 +28,32 @@ impl DeltaReader {
     /// Cancellation preserves partially read records. After an error, discard
     /// this reader and retry the package from its beginning.
     pub async fn next_indicator(&mut self) -> Result<Option<Indicator>> {
-        const MAX_LINE: u64 = 8 * 1024 * 1024;
         if self.failed {
             return Err(Error::bad_request("GTI package reader failed"));
         }
         // read_until appends any bytes consumed before cancellation to pending.
         let read = (&mut self.input)
-            .take(MAX_LINE + 1 - self.pending.len() as u64)
+            .take((MAX_RECORD + 2 - self.pending.len()) as u64)
             .read_until(b'\n', &mut self.pending)
             .await;
         self.failed = true;
         read.map_err(|_| Error::Io {
             message: "Invalid or incomplete GTI package".into(),
         })?;
-        if self.pending.len() as u64 > MAX_LINE {
+        // The two extra bytes are reserved for framing. A lone CR at EOF
+        // is payload, and an empty line still fails JSON decoding.
+        let payload = self
+            .pending
+            .strip_suffix(b"\r\n")
+            .or_else(|| self.pending.strip_suffix(b"\n"))
+            .unwrap_or(&self.pending);
+        if payload.len() > MAX_RECORD {
             return Err(Error::bad_request("GTI record exceeds 8 MiB"));
         }
         let record = if self.pending.is_empty() {
             None
         } else {
-            Some(serde_json::from_slice(&self.pending)?)
+            Some(serde_json::from_slice(payload)?)
         };
         self.pending.clear();
         self.failed = false;
@@ -108,5 +116,28 @@ mod tests {
         };
         assert!(stream.next_indicator().await.is_err());
         assert!(stream.next_indicator().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn compressed_record_limit_excludes_only_lf_and_crlf() {
+        let mut payload = ROW.to_vec();
+        payload.resize(MAX_RECORD, b' ');
+        for ending in [b"".as_slice(), b"\n", b"\r\n", b" \n", b"\r"] {
+            let mut writer = async_compression::tokio::write::BzEncoder::new(Vec::new());
+            writer.write_all(&payload).await.unwrap();
+            writer.write_all(ending).await.unwrap();
+            writer.shutdown().await.unwrap();
+            let mut reader = DeltaReader::new(std::io::Cursor::new(writer.into_inner()));
+            if ending == b" \n" || ending == b"\r" {
+                assert!(reader.next_indicator().await.is_err());
+                assert!(reader.next_indicator().await.is_err());
+            } else {
+                assert_eq!(
+                    reader.next_indicator().await.unwrap().unwrap().id,
+                    "example.org"
+                );
+                assert!(reader.next_indicator().await.unwrap().is_none());
+            }
+        }
     }
 }

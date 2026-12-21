@@ -227,7 +227,8 @@ let client = Client::new(std::env::var("VT_API_KEY")?.into(), ApiTier::Premium)?
 let gti = client.gti("ExampleTIP/1.0")?;
 let reports = gti.collections("collection_type:report", None).await?;
 for report in reports.data {
-    let page = gti.batch(&report.id, IocKind::Domain, None, None).await?;
+    // Choose smaller pages for indicators with large attributes.
+    let page = gti.batch_with_limit(&report.id, IocKind::Domain, None, None, Some(100)).await?;
     println!("{} domains on the first page", page.data.len());
 }
 # Ok(())
