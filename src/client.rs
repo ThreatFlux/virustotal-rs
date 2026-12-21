@@ -46,6 +46,43 @@ impl Client {
         })
     }
 
+    /// Build a read-only GTI client with an integration identifier such as "MyTIP/1.0".
+    #[cfg(feature = "gti")]
+    pub fn gti(&self, tool: &str) -> Result<crate::gti::GtiClient> {
+        if !tool
+            .split_once('/')
+            .is_some_and(|(name, version)| !name.trim().is_empty() && !version.trim().is_empty())
+        {
+            return Err(Error::bad_request("Expected integration name/version"));
+        }
+        let mut client = self.clone();
+        client.headers.insert(
+            "x-tool",
+            HeaderValue::from_str(tool)
+                .map_err(|_| Error::bad_request("Invalid integration identifier"))?,
+        );
+        client.http_client = ReqwestClient::builder()
+            .timeout(self.timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .default_headers(client.headers.clone())
+            .build()?;
+        Ok(crate::gti::GtiClient(client))
+    }
+
+    #[cfg(feature = "gti")]
+    pub(crate) async fn gti_response(&self, endpoint: &str) -> Result<Response> {
+        let response = self.request_raw(Method::GET, endpoint).await?;
+        match response.status().as_u16() {
+            200 => Ok(response),
+            401 => Err(Error::WrongCredentials),
+            403 => Err(Error::Forbidden),
+            404 => Err(Error::NotFound),
+            429 => Err(Error::TooManyRequests),
+            500..=599 => Err(Error::TransientError),
+            status => Err(Error::bad_request(format!("GTI HTTP {status}"))),
+        }
+    }
+
     pub fn http_client(&self) -> &ReqwestClient {
         &self.http_client
     }

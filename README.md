@@ -211,3 +211,29 @@ Licensed under either the [MIT License](LICENSE) or the
 Built and maintained by [ThreatFlux](https://github.com/ThreatFlux)
 
 </div>
+
+### Google Threat Intelligence
+
+Enable the `gti` feature for licensed read-only collection search, batch downloads
+and streaming hourly IOC deltas. Supply an integration name and version. See the
+[Google TIP integration guide](https://gtidocs.virustotal.com/docs/tip-integration-guide).
+
+```rust,no_run
+use virustotal_rs::{ApiTier, Client, gti::IocKind};
+
+# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+let client = Client::new(std::env::var("VT_API_KEY")?.into(), ApiTier::Premium)?;
+let gti = client.gti("ExampleTIP/1.0")?;
+let reports = gti.collections("collection_type:report", None).await?;
+for report in reports.data {
+    let page = gti.batch(&report.id, IocKind::Domain, None, None).await?;
+    println!("{} domains on the first page", page.data.len());
+}
+# Ok(())
+# }
+```
+
+Follow each page's `meta.cursor` until absent. For hourly packages use
+`gti.deltas(utc_hour, kind)` and read `next_indicator()` through clean EOF.
+Checkpoint only after durable writes. Keep the newest modification timestamp
+per indicator and reconcile its curated relationships.

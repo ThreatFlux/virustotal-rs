@@ -24,6 +24,8 @@ path = "src/bin/vt-cli.rs"
 required-features = ["cli"]
 
 [dependencies]
+async-compression = { optional = true, version = "0.4", features = ["tokio","bzip2"] }
+futures-util = { version = "0.3", optional = true }
 reqwest = { version = "0.13.5", features = ["json", "form", "rustls", "multipart"], default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
@@ -75,6 +77,7 @@ futures = { version = "0.3.34", optional = true }
 
 [features]
 default = []
+gti = ["dep:async-compression", "dep:futures-util", "tokio-util", "tokio/io-util", "reqwest/stream"]
 cli = ["clap", "colored", "indicatif", "dirs", "toml", "elasticsearch", "futures", "anyhow", "regex"]
 # Compatibility alias for the former optional alpha dependency. REST tooling is
 # provided by `cli`; enabling this legacy feature alone still builds the library.
