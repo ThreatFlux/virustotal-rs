@@ -102,3 +102,27 @@ async fn status_errors_are_typed_and_do_not_echo_bodies() {
             .is_err()
     );
 }
+
+#[test]
+fn url_delta_supports_singular_plural_and_null_relationships() {
+    let row: Indicator = serde_json::from_value(serde_json::json!({
+        "id":"url-id", "type":"url",
+        "attributes":{"last_modification_date":42, "url":"https://example.org"},
+        "relationships":{
+            "last_serving_ip_address":{"data":{"type":"ip_address","id":"192.0.2.1"}},
+            "reports":{"data":[{"id":"r1"},{"id":"r2"}]},
+            "last_serving_certificate":{"data":null}
+        }
+    }))
+    .unwrap();
+    assert_eq!(
+        row.relationships["last_serving_ip_address"].data[0].id,
+        "192.0.2.1"
+    );
+    assert_eq!(row.relationships["reports"].data.len(), 2);
+    assert!(
+        row.relationships["last_serving_certificate"]
+            .data
+            .is_empty()
+    );
+}

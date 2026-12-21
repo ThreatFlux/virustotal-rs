@@ -69,8 +69,27 @@ pub struct Object<A> {
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Relationship {
+    /// Normalize singular and plural GTI relationships to an iterable list.
+    #[serde(deserialize_with = "references")]
     pub data: Vec<Reference>,
 }
+
+fn references<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<Reference>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Data {
+        Many(Vec<Reference>),
+        One(Reference),
+    }
+    Ok(match Option::<Data>::deserialize(deserializer)? {
+        Some(Data::Many(items)) => items,
+        Some(Data::One(item)) => vec![item],
+        None => Vec::new(),
+    })
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Reference {
     pub id: String,
