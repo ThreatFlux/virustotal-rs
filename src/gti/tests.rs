@@ -1,5 +1,6 @@
 use super::*;
 use crate::ApiTier;
+use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -152,9 +153,56 @@ async fn batch_limit_preserves_filter_and_opaque_cursor() {
         .await
         .unwrap();
     assert_eq!(page.meta.cursor.as_deref(), Some("another+/=&"));
-    assert!(
+    let before = server.received_requests().await.unwrap().len();
+    assert!(matches!(
         api.batch_with_limit("report-x", IocKind::File, None, None, Some(0))
-            .await
-            .is_err()
+            .await,
+        Err(Error::BadRequest(_))
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), before);
+}
+
+#[tokio::test]
+async fn delta_download_allows_consumer_pauses_but_bounds_stalled_reads() {
+    let server = MockServer::start().await;
+    let timeout = Duration::from_millis(500);
+    let api = Client::new("fixture".into(), ApiTier::Premium)
+        .unwrap()
+        .with_timeout(timeout)
+        .unwrap()
+        .with_base_url(&server.uri())
+        .unwrap()
+        .gti("test/1")
+        .unwrap();
+    let mut writer = async_compression::tokio::write::BzEncoder::new(Vec::new());
+    writer
+        .write_all(
+            br#"{"id":"example.org","type":"domain","attributes":{"last_modification_date":1}}"#,
+        )
+        .await
+        .unwrap();
+    writer.shutdown().await.unwrap();
+    Mock::given(path("/collections/sync/ioc-deltas/2026032712"))
+        .and(header("x-apikey", "fixture"))
+        .and(header("x-tool", "test/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(writer.into_inner()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut stream = api.deltas("2026032712", IocKind::Domain).await.unwrap();
+    tokio::time::sleep(timeout * 2).await;
+    assert_eq!(
+        stream.next_indicator().await.unwrap().unwrap().id,
+        "example.org"
+    );
+    assert!(stream.next_indicator().await.unwrap().is_none());
+
+    Mock::given(path("/collections/sync/ioc-deltas/2026032713"))
+        .respond_with(ResponseTemplate::new(200).set_delay(timeout * 3))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(
+        matches!(api.deltas("2026032713", IocKind::Domain).await, Err(Error::Http(error)) if error.is_timeout())
     );
 }

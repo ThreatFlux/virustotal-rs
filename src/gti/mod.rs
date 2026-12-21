@@ -17,7 +17,10 @@ pub use delta::DeltaReader;
 mod tests;
 
 #[derive(Clone)]
-pub struct GtiClient(pub(crate) Client);
+pub struct GtiClient {
+    pub(crate) pages: Client,
+    pub(crate) streaming: Client,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IocKind {
@@ -143,7 +146,7 @@ fn query(path: &str, params: &[(&str, Option<&str>)]) -> String {
 
 impl GtiClient {
     async fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        let mut response = self.0.gti_response(path).await?;
+        let mut response = self.pages.gti_response(path).await?;
         let mut data = Vec::new();
         while let Some(chunk) = response.chunk().await? {
             if data.len() + chunk.len() > 64 * 1024 * 1024 {

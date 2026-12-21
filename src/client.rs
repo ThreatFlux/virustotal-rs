@@ -61,12 +61,22 @@ impl Client {
             HeaderValue::from_str(tool)
                 .map_err(|_| Error::bad_request("Invalid integration identifier"))?,
         );
-        client.http_client = ReqwestClient::builder()
-            .timeout(self.timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .default_headers(client.headers.clone())
+        let builder = || {
+            ReqwestClient::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .default_headers(client.headers.clone())
+        };
+        let mut streaming = client.clone();
+        // Persisting records between reads must not exhaust a package-wide deadline.
+        streaming.http_client = builder()
+            .connect_timeout(self.timeout)
+            .read_timeout(self.timeout)
             .build()?;
-        Ok(crate::gti::GtiClient(client))
+        client.http_client = builder().timeout(self.timeout).build()?;
+        Ok(crate::gti::GtiClient {
+            pages: client,
+            streaming,
+        })
     }
 
     #[cfg(feature = "gti")]

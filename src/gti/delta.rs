@@ -62,6 +62,8 @@ impl DeltaReader {
 }
 impl GtiClient {
     /// UTC hour, formatted YYYYMMDDHH. Packages trail real time by two hours.
+    /// The configured timeout applies to connecting and individual reads, so
+    /// consumers can persist records between reads without a total deadline.
     pub async fn deltas(&self, hour: &str, kind: IocKind) -> Result<DeltaReader> {
         if hour.len() != 10 || !hour.bytes().all(|b| b.is_ascii_digit()) || &hour[8..] > "23" {
             return Err(Error::bad_request("Invalid GTI hour"));
@@ -70,7 +72,7 @@ impl GtiClient {
             "collections/sync/ioc-deltas/{hour}?ioc_type={}",
             kind.singular()
         );
-        let response = self.0.gti_response(&path).await?;
+        let response = self.streaming.gti_response(&path).await?;
         let stream = response.bytes_stream().map_err(std::io::Error::other);
         Ok(DeltaReader::new(StreamReader::new(stream)))
     }
