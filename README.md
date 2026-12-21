@@ -110,6 +110,7 @@ The contract check keeps this table aligned with `Cargo.toml`.
 | Feature | Default | Purpose |
 | --- | --- | --- |
 | `default` | Yes | Empty feature set; core async SDK only |
+| `gti` | No | Adds licensed Google Threat Intelligence collection and hourly feed clients |
 | `cli` | No | Enables the `vt-cli` download workflow and its dependencies |
 | `elasticsearch` | No | Empty compatibility alias; REST indexing helpers and examples require `cli` |
 | `mcp` | No | Enables the MCP server runtime and transports |

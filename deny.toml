@@ -27,6 +27,12 @@ name = "option-ext"
 version = "=0.2.0"
 allow = ["MPL-2.0"]
 
+# GTI's streaming decoder uses the Rust implementation of bzip2.
+[[licenses.exceptions]]
+name = "libbz2-rs-sys"
+version = "=0.2.8"
+allow = ["bzip2-1.0.6"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "allow"
