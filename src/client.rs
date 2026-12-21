@@ -61,27 +61,32 @@ impl Client {
             HeaderValue::from_str(tool)
                 .map_err(|_| Error::bad_request("Invalid integration identifier"))?,
         );
-        let builder = || {
-            ReqwestClient::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .default_headers(client.headers.clone())
-        };
-        let mut streaming = client.clone();
-        // Persisting records between reads must not exhaust a package-wide deadline.
-        streaming.http_client = builder()
+        client.http_client = ReqwestClient::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .default_headers(client.headers.clone())
             .connect_timeout(self.timeout)
-            .read_timeout(self.timeout)
             .build()?;
-        client.http_client = builder().timeout(self.timeout).build()?;
-        Ok(crate::gti::GtiClient {
-            pages: client,
-            streaming,
-        })
+        Ok(crate::gti::GtiClient(client))
     }
 
     #[cfg(feature = "gti")]
-    pub(crate) async fn gti_response(&self, endpoint: &str) -> Result<Response> {
-        let response = self.request_raw(Method::GET, endpoint).await?;
+    pub(crate) async fn gti_page(&self, endpoint: &str) -> Result<Response> {
+        let request = self.prepare_raw_request(Method::GET, endpoint).await?;
+        Self::check_gti_response(request.timeout(self.timeout).send().await?)
+    }
+
+    #[cfg(feature = "gti")]
+    pub(crate) async fn gti_delta(&self, endpoint: &str) -> Result<(Response, Duration)> {
+        // Start the header deadline after rate limiting. The body is timed per chunk.
+        let request = self.prepare_raw_request(Method::GET, endpoint).await?;
+        let response = tokio::time::timeout(self.timeout, request.send())
+            .await
+            .map_err(|_| Error::TransientError)??;
+        Ok((Self::check_gti_response(response)?, self.timeout))
+    }
+
+    #[cfg(feature = "gti")]
+    fn check_gti_response(response: Response) -> Result<Response> {
         match response.status().as_u16() {
             200 => Ok(response),
             401 => Err(Error::WrongCredentials),
@@ -332,6 +337,11 @@ impl Client {
     }
 
     async fn request_raw(&self, method: Method, endpoint: &str) -> Result<Response> {
+        let request = self.prepare_raw_request(method, endpoint).await?;
+        request.send().await.map_err(Error::Http)
+    }
+
+    async fn prepare_raw_request(&self, method: Method, endpoint: &str) -> Result<RequestBuilder> {
         self.rate_limiter.check_rate_limit().await?;
 
         let url = self
@@ -339,9 +349,7 @@ impl Client {
             .join(endpoint)
             .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
 
-        let request = self.build_request_raw(method, url);
-        let response = request.send().await.map_err(Error::Http)?;
-        Ok(response)
+        Ok(self.build_request_raw(method, url))
     }
 
     fn build_request(&self, method: Method, url: Url) -> RequestBuilder {

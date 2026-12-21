@@ -1,7 +1,7 @@
 use super::{GtiClient, Indicator, IocKind};
 use crate::error::{Error, Result};
 use async_compression::tokio::bufread::BzDecoder;
-use futures_util::TryStreamExt;
+use futures_util::stream::try_unfold;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio_util::io::StreamReader;
 
@@ -72,9 +72,17 @@ impl GtiClient {
             "collections/sync/ioc-deltas/{hour}?ioc_type={}",
             kind.singular()
         );
-        let response = self.streaming.gti_response(&path).await?;
-        let stream = response.bytes_stream().map_err(std::io::Error::other);
-        Ok(DeltaReader::new(StreamReader::new(stream)))
+        let (response, timeout) = self.0.gti_delta(&path).await?;
+        // reqwest's read_timeout keeps ticking after a frame arrives. Create
+        // a fresh deadline only when the decoder needs another network chunk.
+        let chunks = try_unfold(response, move |mut response| async move {
+            let chunk = tokio::time::timeout(timeout, response.chunk())
+                .await
+                .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?
+                .map_err(std::io::Error::other)?;
+            Ok::<_, std::io::Error>(chunk.map(|bytes| (bytes, response)))
+        });
+        Ok(DeltaReader::new(StreamReader::new(Box::pin(chunks))))
     }
 }
 

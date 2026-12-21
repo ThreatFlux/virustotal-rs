@@ -163,7 +163,7 @@ async fn batch_limit_preserves_filter_and_opaque_cursor() {
 }
 
 #[tokio::test]
-async fn delta_download_allows_consumer_pauses_but_bounds_stalled_reads() {
+async fn delta_timeout_bounds_headers_but_allows_a_pause_before_reading() {
     let server = MockServer::start().await;
     let timeout = Duration::from_millis(500);
     let api = Client::new("fixture".into(), ApiTier::Premium)
@@ -202,7 +202,88 @@ async fn delta_download_allows_consumer_pauses_but_bounds_stalled_reads() {
         .expect(1)
         .mount(&server)
         .await;
-    assert!(
-        matches!(api.deltas("2026032713", IocKind::Domain).await, Err(Error::Http(error)) if error.is_timeout())
+    assert!(matches!(
+        api.deltas("2026032713", IocKind::Domain).await,
+        Err(Error::TransientError)
+    ));
+}
+
+// Return the open socket so the test controls exactly when the second member
+// reaches the client, independently of HTTP buffering or scheduler delays.
+async fn split_package() -> (DeltaReader, tokio::net::TcpStream, Vec<u8>) {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Client::new("fixture".into(), ApiTier::Premium)
+        .unwrap()
+        .with_timeout(Duration::from_millis(500))
+        .unwrap()
+        .with_base_url(&format!("http://{}", listener.local_addr().unwrap()))
+        .unwrap()
+        .gti("test/1")
+        .unwrap();
+    async fn member(id: &str) -> Vec<u8> {
+        let mut writer = async_compression::tokio::write::BzEncoder::new(Vec::new());
+        let json =
+            serde_json::json!({"id":id,"type":"domain","attributes":{"last_modification_date":1}});
+        writer
+            .write_all(format!("{json}\n").as_bytes())
+            .await
+            .unwrap();
+        writer.shutdown().await.unwrap();
+        writer.into_inner()
+    }
+    let first = member("first.example").await;
+    let second = member("second.example").await;
+    let serve = async {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut request = BufReader::new(socket);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert_ne!(request.read_line(&mut line).await.unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+        }
+        let mut socket = request.into_inner();
+        let size = first.len() + second.len();
+        let headers =
+            format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n");
+        socket.write_all(headers.as_bytes()).await.unwrap();
+        socket.write_all(&first).await.unwrap();
+        socket
+    };
+    let (response, socket) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(api.deltas("2026032712", IocKind::Domain), serve)
+    })
+    .await
+    .unwrap();
+    let mut stream = response.unwrap();
+    assert_eq!(
+        stream.next_indicator().await.unwrap().unwrap().id,
+        "first.example"
     );
+    (stream, socket, second)
+}
+
+#[tokio::test]
+async fn delta_consumer_can_pause_between_records() {
+    let (mut stream, mut socket, second) = split_package().await;
+    socket.write_all(&second).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        stream.next_indicator().await.unwrap().unwrap().id,
+        "second.example"
+    );
+    assert!(stream.next_indicator().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn delta_stall_mid_body_fails_closed() {
+    let (mut stream, _open_socket, _) = split_package().await;
+    let result = tokio::time::timeout(Duration::from_secs(3), stream.next_indicator())
+        .await
+        .unwrap();
+    assert!(matches!(result, Err(Error::Io { .. })));
+    assert!(stream.next_indicator().await.is_err());
 }

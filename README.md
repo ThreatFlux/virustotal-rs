@@ -237,7 +237,8 @@ for report in reports.data {
 
 Follow each page's `meta.cursor` until absent. For hourly packages use
 `gti.deltas(utc_hour, kind)` and read `next_indicator()` through clean EOF.
-The client timeout bounds connection and read stalls for hourly packages.
+For hourly packages the timeout covers connection, response headers and each
+active chunk read. It does not run while the consumer processes records.
 It still limits the total request duration for JSON pages.
 Checkpoint only after durable writes. Keep the newest modification timestamp
 per indicator and reconcile its curated relationships.
