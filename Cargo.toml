@@ -27,14 +27,14 @@ required-features = ["cli"]
 async-compression = { optional = true, version = "0.4", features = ["tokio","bzip2"] }
 futures-util = { version = "0.3", optional = true }
 reqwest = { version = "0.13.5", features = ["json", "form", "rustls", "multipart"], default-features = false }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "fs", "io-std"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "fs", "io-std"] }
 tokio-stream = "0.1.19"
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 async-trait = "0.1.92"
 url = { version = "2.5.9", features = ["serde"] }
-jiff = { version = "1.1.0", default-features = false, features = ["std", "serde"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
 governor = "0.10.4"
 nonzero_ext = "0.3.0"
 base64 = "0.23.1"
@@ -47,17 +47,17 @@ tokio-util = { version = "0.7.20", features = ["io"], optional = true }
 anyhow = { version = "1.0.105", optional = true }
 regex = { version = "1.13.2", optional = true }
 lazy_static = { version = "1.5.1", optional = true }
-tracing = { version = "0.1.44", optional = true }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"], optional = true }
+tracing = { version = "0.1.45", optional = true }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"], optional = true }
 
 # JWT authentication dependencies (optional)
 # The MCP JWT flow only uses HMAC signing, so avoid pulling the RustCrypto RSA stack.
 subtle = { version = "2.6.1", optional = true }
 jsonwebtoken = { version = "12.0.0", optional = true, default-features = false, features = ["aws_lc_rs"] }
-uuid = { version = "1.29.3", features = ["v4", "serde"], optional = true }
+uuid = { version = "1.30.0", features = ["v4", "serde"], optional = true }
 tower = { version = "0.5.3", features = ["util"], optional = true }
 tower-http = { version = "0.7.1", features = ["cors", "trace"], optional = true }
-axum-extra = { version = "0.12.6", features = ["typed-header"], optional = true }
+axum-extra = { version = "0.12.7", features = ["typed-header"], optional = true }
 
 # OAuth 2.1 authentication dependencies (optional)
 http = { version = "1.6.0", optional = true }
@@ -65,7 +65,7 @@ serde_path_to_error = { version = "0.1.20", optional = true }
 serde_urlencoded = { version = "0.7.1", optional = true }
 time = { version = "0.3.55", features = ["serde-well-known", "formatting", "parsing"], optional = true }
 webpki-root-certs = { version = "1.0.12", optional = true }
-rand = { version = "0.10.4", optional = true }
+rand = { version = "0.10.5", optional = true }
 
 # CLI dependencies (optional)
 clap = { version = "4.6.10", features = ["derive", "env"], optional = true }
@@ -96,7 +96,7 @@ wiremock = "0.6.5"
 clap = { version = "4.6.10", features = ["derive"] }
 tempfile = "3.27.0"
 futures = "0.3.34"
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.30.0", features = ["v4"] }
 
 [[example]]
 name = "elasticsearch_indexer"
