@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
+Upgrading from 0.6? [`docs/upgrading.md`](https://github.com/ThreatFlux/virustotal-rs/blob/main/docs/upgrading.md) lists what can stop your code from compiling.
+
 ### Security
 
 - `groups().is_administrator()` returned `true` for every reply that parsed, so a user who is not an administrator passed the check. It now returns the boolean the API sends, `is_member()` does the same, and both return an error when the lookup fails.
@@ -53,9 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** several report types changed because the old ones could not hold what the API sends. [`docs/upgrading.md`](docs/upgrading.md) lists every change and what to use instead.
+- **Breaking:** several report types changed because the old ones could not hold what the API sends. The upgrade guide lists every change and what to use instead.
 
-### Maintenance
+## [0.5.8] - 2026-11-18
+
+### Changed
 
 - Replace owned Chrono clocks/calendar formatting with maintained Jiff, keeping
   UTC date displays and numeric API fields. RFC3339 clock strings use UTC `Z`.

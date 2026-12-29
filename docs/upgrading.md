@@ -1,8 +1,8 @@
-# Upgrading to the corrected report types
+# Upgrading from 0.6 to 1.0
 
 Several types described replies that VirusTotal doesn't send, so real reports
-failed to parse or lost data. They now follow the documented objects. This page
-lists each change that can stop code written for 0.6 from compiling.
+failed to parse or lost data. Version 1.0 follows the documented objects. This
+page lists each change that can stop code written for 0.6 from compiling.
 
 ## Changed field types
 
