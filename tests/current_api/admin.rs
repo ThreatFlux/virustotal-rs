@@ -59,7 +59,7 @@ async fn usage_and_quotas_are_typed() {
 }
 
 #[tokio::test]
-async fn a_group_shows_who_used_its_quota_and_what_admins_did() {
+async fn a_group_shows_who_used_its_quota() {
     let server = MockServer::start().await;
     let quota = "api_requests_monthly";
     Mock::given(method("GET"))
@@ -73,22 +73,6 @@ async fn a_group_shows_who_used_its_quota_and_what_admins_did() {
             "context_attributes": {"quota_consumed_from_group": 512}
         }, {
             "id": "bo", "type": "user", "context_attributes": {"quota_consumed_from_group": 0}
-        }]})))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/api/v3/groups/soc/activity_log_entries"))
-        .and(query_param("filter", "action:ADD_GROUP_USER"))
-        .and(query_param("relationships", "user,group,target"))
-        .and(query_param("limit", "40"))
-        .respond_with(ok(json!({"data": [{
-            "id": "e-1", "type": "activity_log_entry",
-            "attributes": {
-                "action": "ADD_GROUP_USER", "date": 1766000000, "ip": "192.0.2.7",
-                "info": {"user": "bo"}
-            },
-            "relationships": {"user": {"data": {"id": "ana", "type": "user"}}}
         }]})))
         .expect(1)
         .mount(&server)
@@ -110,7 +94,29 @@ async fn a_group_shows_who_used_its_quota_and_what_admins_did() {
     assert_eq!((used(0), used(1)), (512, 0));
     assert!(consumers[0].object.attributes.apikey.is_some());
     assert!(!format!("{consumers:?}").contains("secret-key"));
+}
 
+#[tokio::test]
+async fn a_group_shows_what_its_administrators_did() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3/groups/soc/activity_log_entries"))
+        .and(query_param("filter", "action:ADD_GROUP_USER"))
+        .and(query_param("relationships", "user,group,target"))
+        .and(query_param("limit", "40"))
+        .respond_with(ok(json!({"data": [{
+            "id": "e-1", "type": "activity_log_entry",
+            "attributes": {
+                "action": "ADD_GROUP_USER", "date": 1766000000, "ip": "192.0.2.7",
+                "info": {"user": "bo"}
+            },
+            "relationships": {"user": {"data": {"id": "ana", "type": "user"}}}
+        }]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    let groups = client.groups();
     let filter = Some("action:ADD_GROUP_USER");
     let log = groups.get_activity_log("soc", filter, Some(99), None).await;
     let entry = &log.unwrap().data[0].object;
@@ -177,8 +183,9 @@ async fn roles_and_limits_are_sent_as_documented() {
 async fn service_account_keys_stay_out_of_debug_output() {
     let server = MockServer::start().await;
     let list = "/api/v3/groups/soc/relationships/service_accounts";
+    let kind = "service_account";
     let account = json!({
-        "id": "soc_bot", "type": "service_account",
+        "id": "soc_bot", "type": kind,
         "context_attributes": {"roles": ["USER_ROLE_FILE_UPLOADS"]},
         "attributes": {
             "apikey": "secret-key", "first_name": "bot", "status": "active",
@@ -187,9 +194,7 @@ async fn service_account_keys_stay_out_of_debug_output() {
     });
     Mock::given(method("POST"))
         .and(path(list))
-        .and(body_json(
-            json!({"data": [{"type": "service_account", "id": "bot"}]}),
-        ))
+        .and(body_json(json!({"data": [{"type": kind, "id": "bot"}]})))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)

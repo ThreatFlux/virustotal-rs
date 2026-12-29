@@ -315,7 +315,7 @@ fn a_new_analysis_status_does_not_lose_the_analysis() {
 }
 
 #[tokio::test]
-async fn url_analyses_give_their_screenshot_page_and_content() {
+async fn url_analyses_give_their_screenshot_and_page() {
     let server = MockServer::start().await;
     let address = "https://storage.example/u-1.png?sig=1";
     for endpoint in [
@@ -331,6 +331,18 @@ async fn url_analyses_give_their_screenshot_page_and_content() {
             .mount(&server)
             .await;
     }
+    let client = client(&server);
+    let (urls, analyses) = (client.urls(), client.analyses());
+    assert_eq!(urls.get_screenshot_url("u1").await.unwrap(), address);
+    assert_eq!(urls.get_dom_url("u1").await.unwrap(), address);
+    let screenshot = analyses.get_screenshot_url("u-1-2").await;
+    assert_eq!(screenshot.unwrap(), address);
+    assert_eq!(analyses.get_dom_url("u-1-2").await.unwrap(), address);
+}
+
+#[tokio::test]
+async fn url_analyses_give_the_content_they_downloaded() {
+    let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/api/v3/analyses/u-1-2/content_strings"))
         .and(query_param("limit", "40"))
@@ -357,12 +369,7 @@ async fn url_analyses_give_their_screenshot_page_and_content() {
         .await;
 
     let client = client(&server);
-    let (urls, analyses) = (client.urls(), client.analyses());
-    assert_eq!(urls.get_screenshot_url("u1").await.unwrap(), address);
-    assert_eq!(urls.get_dom_url("u1").await.unwrap(), address);
-    let screenshot = analyses.get_screenshot_url("u-1-2").await;
-    assert_eq!(screenshot.unwrap(), address);
-    assert_eq!(analyses.get_dom_url("u-1-2").await.unwrap(), address);
+    let analyses = client.analyses();
     let strings = analyses.get_content_strings("u-1-2", Some(99), None).await;
     assert_eq!(strings.unwrap().data[0].value, "cmd.exe");
     let text = analyses.download_content_strings("u-1-2").await;

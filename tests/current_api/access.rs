@@ -141,7 +141,7 @@ fn saved_search() -> Value {
 }
 
 #[tokio::test]
-async fn saved_searches_are_created_changed_and_deleted() {
+async fn saved_searches_are_created_and_changed() {
     let server = MockServer::start().await;
     let one = ResponseTemplate::new(200).set_body_json(json!({"data": saved_search()}));
     let create = json!({"data": {"type": "saved_search", "attributes": {
@@ -160,18 +160,7 @@ async fn saved_searches_are_created_changed_and_deleted() {
     Mock::given(method("PATCH"))
         .and(path(item))
         .and(body_json(update))
-        .respond_with(one.clone())
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(item))
         .respond_with(one)
-        .mount(&server)
-        .await;
-    Mock::given(method("DELETE"))
-        .and(path(item))
-        .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)
         .await;
@@ -191,6 +180,23 @@ async fn saved_searches_are_created_changed_and_deleted() {
         ..Default::default()
     };
     searches.update("1a2b", &changes).await.unwrap();
+}
+
+#[tokio::test]
+async fn saved_searches_are_read_and_deleted() {
+    let server = MockServer::start().await;
+    let item = "/api/v3/saved_searches/1a2b";
+    let one = ResponseTemplate::new(200).set_body_json(json!({"data": saved_search()}));
+    for (verb, reply) in [("GET", one), ("DELETE", ResponseTemplate::new(200))] {
+        Mock::given(method(verb))
+            .and(path(item))
+            .respond_with(reply)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let client = client(&server);
+    let searches = client.saved_searches();
     let read = searches.get("1a2b").await.unwrap();
     assert_eq!(read.object.attributes.last_execution_date, Some(0));
     assert_eq!(

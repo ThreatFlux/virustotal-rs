@@ -125,16 +125,6 @@ async fn a_profile_lists_its_threats_and_why_they_match() {
         .expect(1)
         .mount(&server)
         .await;
-    let ids = json!({"data": [{"type": "collection", "id": "malware--1"}]});
-    let list = "threat_profiles/f05d/relationships/recommendations";
-    expect(&server, "POST", list, ids.clone(), ok(json!({}))).await;
-    expect(&server, "DELETE", list, ids.clone(), ok(json!({}))).await;
-    expect(&server, "GET", list, Value::Null, ok(ids)).await;
-    let who = json!({"data": [{"type": "user", "id": "ana"}]});
-    let list = "threat_profiles/f05d/relationships/viewers";
-    expect(&server, "POST", list, who.clone(), ok(json!({}))).await;
-    expect(&server, "DELETE", list, who, ok(json!({}))).await;
-
     let gti = gti(&server);
     let profiles = gti.threat_profiles();
     let filter = Some("collection_type:malware-family");
@@ -147,7 +137,23 @@ async fn a_profile_lists_its_threats_and_why_they_match() {
     let matched = &context.reason.as_ref().unwrap().interests[0];
     assert_eq!(matched.kind, InterestType::MalwareRole);
     assert!(threats[1].context_attributes.reason.is_none());
+}
 
+#[tokio::test]
+async fn threats_and_people_are_added_to_a_profile() {
+    let server = MockServer::start().await;
+    let ids = json!({"data": [{"type": "collection", "id": "malware--1"}]});
+    let list = "threat_profiles/f05d/relationships/recommendations";
+    expect(&server, "POST", list, ids.clone(), ok(json!({}))).await;
+    expect(&server, "DELETE", list, ids.clone(), ok(json!({}))).await;
+    expect(&server, "GET", list, Value::Null, ok(ids)).await;
+    let who = json!({"data": [{"type": "user", "id": "ana"}]});
+    let list = "threat_profiles/f05d/relationships/viewers";
+    expect(&server, "POST", list, who.clone(), ok(json!({}))).await;
+    expect(&server, "DELETE", list, who, ok(json!({}))).await;
+
+    let gti = gti(&server);
+    let profiles = gti.threat_profiles();
     let ids = ["malware--1"];
     profiles.add_threats("f05d", &ids).await.unwrap();
     profiles.remove_threats("f05d", &ids).await.unwrap();
@@ -222,7 +228,7 @@ fn report() -> Value {
 }
 
 #[tokio::test]
-async fn reports_are_written_and_linked() {
+async fn reports_are_created_with_their_links() {
     let server = MockServer::start().await;
     let create = json!({"data": {
         "type": "collection",
@@ -240,18 +246,6 @@ async fn reports_are_written_and_linked() {
     }});
     let reply = json!({"data": report()});
     expect(&server, "POST", "collections", create, ok(reply)).await;
-    let item = "collections/report--1";
-    let update = json!({"data": {"type": "collection", "attributes": {"tags": ["WIP"]}}});
-    expect(&server, "PATCH", item, update, ok(json!({}))).await;
-    expect(&server, "DELETE", item, Value::Null, ok(json!({}))).await;
-    let technique = json!({"data": [{"type": "attack_technique", "id": "T1087"}]});
-    let link = json!({"data": [{"type": "collection", "id": "report--2"}]});
-    for verb in ["POST", "DELETE"] {
-        let list = "collections/report--1/relationships/attack_techniques";
-        expect(&server, verb, list, technique.clone(), ok(json!({}))).await;
-        let list = "collections/report--1/relationships/reports";
-        expect(&server, verb, list, link.clone(), ok(json!({}))).await;
-    }
 
     let gti = gti(&server);
     let reports = gti.reports();
@@ -276,7 +270,26 @@ async fn reports_are_written_and_linked() {
     assert_eq!(created.object.id, "report--1");
     let nameless = reports.create(&ReportFields::default(), &[]).await;
     assert!(nameless.is_err());
+}
 
+#[tokio::test]
+async fn reports_are_changed_and_deleted() {
+    let server = MockServer::start().await;
+    let item = "collections/report--1";
+    let update = json!({"data": {"type": "collection", "attributes": {"tags": ["WIP"]}}});
+    expect(&server, "PATCH", item, update, ok(json!({}))).await;
+    expect(&server, "DELETE", item, Value::Null, ok(json!({}))).await;
+    let technique = json!({"data": [{"type": "attack_technique", "id": "T1087"}]});
+    let link = json!({"data": [{"type": "collection", "id": "report--2"}]});
+    for verb in ["POST", "DELETE"] {
+        let list = "collections/report--1/relationships/attack_techniques";
+        expect(&server, verb, list, technique.clone(), ok(json!({}))).await;
+        let list = "collections/report--1/relationships/reports";
+        expect(&server, verb, list, link.clone(), ok(json!({}))).await;
+    }
+
+    let gti = gti(&server);
+    let reports = gti.reports();
     let changes = ReportFields {
         tags: Some(vec!["WIP".into()]),
         ..Default::default()
