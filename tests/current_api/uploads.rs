@@ -32,6 +32,11 @@ async fn upload_server(resource: &str, password: Option<&str>) -> MockServer {
     server
 }
 
+/// Every ASCII punctuation mark up to `/`, among them the ones a query treats specially.
+fn special_characters() -> String {
+    (' '..='/').collect()
+}
+
 async fn uploaded_body(server: &MockServer) -> Vec<u8> {
     let requests = server.received_requests().await.unwrap();
     let upload = requests.iter().find(|r| r.method.as_str() == "POST");
@@ -58,9 +63,10 @@ async fn a_large_private_file_is_posted_to_the_upload_url() {
 
 #[tokio::test]
 async fn private_uploads_switch_to_the_upload_url_above_32_mb() {
-    let server = upload_server("private/files", Some("in&fected +1")).await;
+    let password = special_characters();
+    let server = upload_server("private/files", Some(&password)).await;
     let params = PrivateFileUploadParams::new()
-        .password("in&fected +1".to_string())
+        .password(password)
         .retention_period_days(3);
     let client = client(&server);
     let reply = client
@@ -79,11 +85,12 @@ async fn private_uploads_switch_to_the_upload_url_above_32_mb() {
 
 #[tokio::test]
 async fn public_uploads_send_the_password_when_asking_for_the_url() {
-    let server = upload_server("files", Some("infected")).await;
+    let password = special_characters();
+    let server = upload_server("files", Some(&password)).await;
     let client = client(&server);
     let reply = client
         .files()
-        .upload_bytes_with_password(vec![0; LARGE], "sample.zip", Some("infected"))
+        .upload_bytes_with_password(vec![0; LARGE], "sample.zip", Some(&password))
         .await
         .unwrap();
     assert_eq!(reply.data.id, "a1");
