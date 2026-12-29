@@ -35,6 +35,7 @@
 //!
 //! # With JWT authentication. The feature alone adds no sign-in
 //! ENABLE_JWT=1 JWT_SECRET=your_secret VIRUSTOTAL_API_KEY=your_key \
+//!   MCP_AUTH_USERNAME=your_name MCP_AUTH_PASSWORD=your_password \
 //!   cargo run --bin mcp_server --features mcp-jwt
 //!
 //! # With OAuth authentication. The feature alone adds no sign-in

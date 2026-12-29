@@ -170,9 +170,9 @@ SERVER_MODE=stdio VIRUSTOTAL_API_KEY="your-api-key" \
   cargo run --locked --features mcp --bin mcp_server
 ```
 
-Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer, then turn it on with `ENABLE_JWT` or `ENABLE_OAUTH`.
+Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer, then turn it on when you start the server. JWT needs `ENABLE_JWT` and `JWT_SECRET`, and `MCP_AUTH_USERNAME` and `MCP_AUTH_PASSWORD` for the login that hands out tokens. OAuth needs `ENABLE_OAUTH`, `OAUTH_AUTH_SERVER_URL`, and `OAUTH_REDIRECT_URI`.
 
-The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a site's pages use the server, list it in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`. The server asks for a sign-in only when it is built with `mcp-jwt` or `mcp-oauth` and started with `ENABLE_JWT` or `ENABLE_OAUTH` set. Without one, every page on a listed site can use your API key.
+The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a site's pages use the server, list it in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`. The server asks for a sign-in only when it is built with `mcp-jwt` or `mcp-oauth` and started with these settings. Without a sign-in, every page on a listed site can use your API key.
 
 ## Documentation
 

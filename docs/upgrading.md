@@ -85,6 +85,12 @@ These enums have new variants. Add an arm if you match one without a wildcard:
 
 ## Deprecated calls
 
-`threat_actors()`, the Livehunt notification lists, and three graph setters are
-deprecated. They still work, but a build that treats warnings as errors stops on
-them. `CHANGELOG.md` names what to use instead.
+A build that treats warnings as errors stops on these. They still compile
+otherwise.
+
+- `threat_actors()`: use `collections()` with the filter
+  `collection_type:threat-actor`.
+- The Livehunt notification lists: use `ioc_stream()`.
+- The graph setters `with_description()`, `with_graph_type()`, and `with_tags()`:
+  the graphs API has no such attributes, so they have no documented effect. Name a
+  graph with `CreateGraphRequest::new()` or `UpdateGraphRequest::with_name()`.

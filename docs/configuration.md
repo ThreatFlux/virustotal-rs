@@ -54,7 +54,7 @@ The retry and limiter compatibility setters remain callable, but `retry_config`,
 
 The default timeout covers each HTTP request and is 30 seconds. Both builders accept a `Duration` override. It includes the time to send an upload. Without an override, a file over 32 MB gets 15 minutes instead.
 
-Uploads, and the lookup of a one-time upload URL, go only to the configured service or to VirusTotal over HTTPS. A redirect or an upload address that points anywhere else is refused, and nothing is sent there. HTTP errors leave out the address, and redirects don't pass it on as a referrer, because it can hold a password or a signature.
+Uploads, and the lookup of a one-time upload URL, go only to the configured service or to VirusTotal over HTTPS. A redirect or an upload address that points anywhere else is refused, and nothing is sent there. Transport errors leave out the address, and redirects don't pass it on as a referrer, because it can hold a password or a signature. Error text that the service sends is passed on as it is.
 
 The base URL is joined with relative endpoint paths. A custom URL should therefore:
 
@@ -63,7 +63,7 @@ The base URL is joined with relative endpoint paths. A custom URL should therefo
 - include the required API version path; and
 - end with `/` so URL joining preserves the final path segment.
 
-The SDK sends `x-apikey` to the configured base URL, and with an upload also to VirusTotal. Calls other than uploads and the `gti` client follow a redirect with the same header. Never use an untrusted proxy or an accidental non-production host with a real key.
+The SDK sends `x-apikey` to the configured base URL. An upload may also go to VirusTotal itself, but only when the upload URL or a redirect points there. Calls other than uploads and the `gti` client follow a redirect with the same header. Never use an untrusted proxy or an accidental non-production host with a real key.
 
 ## Rate limits and quotas
 
