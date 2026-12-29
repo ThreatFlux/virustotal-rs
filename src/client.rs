@@ -10,6 +10,7 @@ use url::Url;
 
 const BASE_URL: &str = "https://www.virustotal.com/api/v3/";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+const LARGE_UPLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Clone)]
 pub struct Client {
@@ -342,6 +343,37 @@ impl Client {
     where
         T: DeserializeOwned,
     {
+        self.send_multipart(endpoint, form, self.timeout).await
+    }
+
+    /// Upload to a one-time URL for files over 32 MB. The default timeout covers the
+    /// whole transfer and is too short for these, so it is raised here. A timeout the
+    /// caller chose is kept.
+    pub(crate) async fn post_large_multipart<T>(
+        &self,
+        upload_url: &str,
+        form: reqwest::multipart::Form,
+    ) -> Result<T>
+    where
+        T: DeserializeOwned,
+    {
+        let timeout = if self.timeout == DEFAULT_TIMEOUT {
+            LARGE_UPLOAD_TIMEOUT
+        } else {
+            self.timeout
+        };
+        self.send_multipart(upload_url, form, timeout).await
+    }
+
+    async fn send_multipart<T>(
+        &self,
+        endpoint: &str,
+        form: reqwest::multipart::Form,
+        timeout: Duration,
+    ) -> Result<T>
+    where
+        T: DeserializeOwned,
+    {
         self.rate_limiter.check_rate_limit().await?;
 
         let url = self
@@ -350,10 +382,8 @@ impl Client {
             .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
 
         let request = self
-            .http_client
-            .request(Method::POST, url)
-            .header("x-apikey", self.api_key_header.clone())
-            .header("Accept", "application/json")
+            .build_request(Method::POST, url)
+            .timeout(timeout)
             .multipart(form);
 
         let response = request.send().await.map_err(Error::Http)?;

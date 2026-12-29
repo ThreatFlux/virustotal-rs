@@ -11,6 +11,8 @@ mod envelopes;
 mod groups;
 #[path = "current_api/search_urls.rs"]
 mod search_urls;
+#[path = "current_api/uploads.rs"]
+mod uploads;
 
 fn client(server: &MockServer) -> Client {
     ClientBuilder::new()
