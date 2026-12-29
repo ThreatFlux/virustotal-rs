@@ -109,6 +109,7 @@ pub struct FileBehaviorAttributes {
     pub files_copied: Option<Vec<FileCopy>>,
     pub files_deleted: Option<Vec<String>>,
     pub files_dropped: Option<Vec<FileDrop>>,
+    pub files_moved: Option<Vec<FileCopy>>,
     pub files_opened: Option<Vec<String>>,
     pub files_written: Option<Vec<String>>,
     pub has_html_report: Option<bool>,

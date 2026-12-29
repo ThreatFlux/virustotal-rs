@@ -158,6 +158,7 @@ fn behaviour() -> Value {
         "files_deleted": ["C:\\old.txt"],
         "files_dropped": [{"path": "C:\\run.dat", "sha256": "120a"}],
         "files_copied": [{"source": "C:\\a", "destination": "C:\\b"}],
+        "files_moved": [{"source": "C:\\c", "destination": "C:\\d"}],
         "modules_loaded": ["ADVAPI32.dll"],
         "mutexes_created": ["CTF.LBES"],
         "mutexes_opened": ["ShimCacheMutex"],
@@ -232,6 +233,8 @@ async fn sandbox_reports_decode() {
         report.files_copied.unwrap()[0].source.as_deref(),
         Some("C:\\a")
     );
+    let moved = &report.files_moved.unwrap()[0];
+    assert_eq!(moved.destination.as_deref(), Some("C:\\d"));
 }
 
 #[tokio::test]
