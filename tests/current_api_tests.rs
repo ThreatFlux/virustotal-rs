@@ -9,6 +9,8 @@ mod analyses;
 mod envelopes;
 #[path = "current_api/groups.rs"]
 mod groups;
+#[path = "current_api/reports.rs"]
+mod reports;
 #[path = "current_api/search_urls.rs"]
 mod search_urls;
 #[path = "current_api/uploads.rs"]

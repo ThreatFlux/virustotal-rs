@@ -73,8 +73,12 @@ pub struct FileAttributes {
     pub crowdsourced_ids_results: Option<Vec<CrowdsourcedId>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox_verdicts: Option<HashMap<String, SandboxVerdict>>,
+    /// Matched Sigma rules by severity
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sigma_analysis_summary: Option<SigmaAnalysis>,
+    pub sigma_analysis_stats: Option<SigmaAnalysis>,
+    /// Matched Sigma rules by severity, keyed by ruleset name
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sigma_analysis_summary: Option<HashMap<String, SigmaAnalysis>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub popular_threat_classification: Option<ThreatClassification>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,8 +96,11 @@ pub struct TridInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrowdsourcedId {
     pub alert_severity: Option<String>,
-    pub rule_name: String,
     pub rule_category: Option<String>,
+    pub rule_id: Option<String>,
+    /// What the rule detects
+    pub rule_msg: Option<String>,
+    pub rule_source: Option<String>,
     pub alert_context: Option<Vec<AlertContext>>,
 }
 
@@ -101,13 +108,22 @@ pub struct CrowdsourcedId {
 pub struct AlertContext {
     pub url: Option<String>,
     pub hostname: Option<String>,
-    pub ip: Option<String>,
+    pub src_ip: Option<String>,
+    pub src_port: Option<u16>,
+    pub dest_ip: Option<String>,
+    pub dest_port: Option<u16>,
+    #[serde(alias = "proto")]
+    pub protocol: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SandboxVerdict {
     pub category: String,
+    #[serde(default)]
     pub sandbox_name: String,
+    /// Verdict confidence, 0 to 100
+    pub confidence: Option<u32>,
+    pub malware_names: Option<Vec<String>>,
     pub malware_classification: Option<Vec<String>>,
 }
 
@@ -121,6 +137,7 @@ pub struct SigmaAnalysis {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreatClassification {
+    #[serde(default)]
     pub suggested_threat_label: String,
     pub popular_threat_category: Option<Vec<ThreatCategory>>,
     pub popular_threat_name: Option<Vec<ThreatName>>,
@@ -146,6 +163,7 @@ pub struct YaraResult {
     pub source: String,
     pub author: Option<String>,
     pub description: Option<String>,
+    pub match_in_subfile: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

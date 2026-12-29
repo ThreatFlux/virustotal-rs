@@ -2,13 +2,13 @@ use crate::analysis::AnalysisResponse;
 use crate::comments::{
     Comment, CommentIterator, CreateCommentAttributes, CreateCommentData, CreateCommentRequest,
 };
-use crate::common::AnalysisStats;
+use crate::common::{AnalysisStats, OneOrMany, null_as_default};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
 use crate::url_utils::Endpoints;
 use crate::votes::{Vote, VoteRequest, VoteVerdict};
 use crate::{Client, Result};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
@@ -25,7 +25,11 @@ pub struct UrlAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "last_final_url",
+        alias = "final_url",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub final_url: Option<String>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,8 +80,13 @@ pub struct UrlAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_votes: Option<VoteSummary>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub trackers: Option<HashMap<String, TrackerInfo>>,
+    /// Sightings of each tracker, keyed by tracker name
+    #[serde(
+        default,
+        deserialize_with = "trackers",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub trackers: Option<HashMap<String, Vec<TrackerInfo>>>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_meta: Option<HashMap<String, Vec<String>>>,
@@ -98,6 +107,8 @@ pub struct UrlAnalysisResult {
     pub method: String,
     pub engine_name: String,
     pub category: String,
+    /// Empty when the scanner sent `null`
+    #[serde(default, deserialize_with = "null_as_default")]
     pub result: String,
 }
 
@@ -114,6 +125,22 @@ pub struct TrackerInfo {
     pub url: Option<String>,
     pub timestamp: Option<i64>,
     pub id: Option<String>,
+}
+
+/// The reference describes one dictionary per tracker, and its examples show a list.
+pub(crate) fn trackers<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<HashMap<String, Vec<TrackerInfo>>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let trackers = Option::<HashMap<String, OneOrMany<TrackerInfo>>>::deserialize(deserializer)?;
+    Ok(trackers.map(|trackers| {
+        trackers
+            .into_iter()
+            .map(|(name, sightings)| (name, sightings.into_vec()))
+            .collect()
+    }))
 }
 
 /// Request structure for scanning a URL

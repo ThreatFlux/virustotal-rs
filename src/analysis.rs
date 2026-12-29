@@ -1,4 +1,4 @@
-use crate::common::AnalysisStats;
+use crate::common::{AnalysisStats, null_as_default};
 use crate::objects::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -45,6 +45,8 @@ pub enum AnalysisStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineResult {
     pub category: String,
+    /// Empty when the engine sent `null`; `AnalysisReport` keeps the difference
+    #[serde(default, deserialize_with = "null_as_default")]
     pub result: String,
     pub method: String,
     pub engine_name: String,

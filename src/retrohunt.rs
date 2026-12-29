@@ -38,11 +38,19 @@ pub struct RetrohuntJobAttributes {
     pub creation_date: Option<i64>,
 
     /// Start time (UTC timestamp)
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "start_date",
+        alias = "start_time",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub start_time: Option<i64>,
 
     /// Finish time (UTC timestamp)
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "finish_date",
+        alias = "finish_time",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub finish_time: Option<i64>,
 
     /// Number of scanned files
@@ -50,15 +58,31 @@ pub struct RetrohuntJobAttributes {
     pub scanned_files: Option<u64>,
 
     /// Number of matches
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "num_matches",
+        alias = "matches",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub matches: Option<u64>,
 
-    /// Progress percentage (0-100)
+    /// Matches found outside the requested time range
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub progress: Option<u8>,
+    pub num_matches_outside_time_range: Option<u64>,
+
+    /// Number of scanned bytes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scanned_bytes: Option<u64>,
+
+    /// Progress percentage (0-100), with a fraction
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f64>,
 
     /// Estimated time to completion in seconds
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "eta_seconds",
+        alias = "eta",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub eta: Option<u64>,
 
     /// Error message if job failed
@@ -91,6 +115,9 @@ pub enum JobStatus {
     Aborting,
     Aborted,
     Finished,
+    /// A status added after this release
+    #[serde(other)]
+    Unknown,
 }
 
 /// Corpus options for Retrohunt
@@ -322,21 +349,18 @@ impl<'a> RetrohuntClient<'a> {
         poll_interval_seconds: Option<u64>,
     ) -> Result<RetrohuntJob> {
         let max_wait = max_wait_seconds.unwrap_or(3600); // Default 1 hour
-        let poll_interval = poll_interval_seconds.unwrap_or(10); // Poll every 10 seconds
+        let poll_interval = poll_interval_seconds.unwrap_or(10).max(1); // Poll every 10 seconds
         let max_iterations = max_wait / poll_interval;
 
         for _ in 0..max_iterations {
             let job = self.get_job(job_id).await?;
 
-            if let Some(ref status) = job.object.attributes.status {
-                match status {
-                    JobStatus::Finished | JobStatus::Aborted => return Ok(job),
-                    JobStatus::Starting | JobStatus::Running | JobStatus::Aborting => {
-                        // Still processing, wait before next poll
-                        tokio::time::sleep(tokio::time::Duration::from_secs(poll_interval)).await;
-                    }
-                }
+            if let Some(JobStatus::Finished | JobStatus::Aborted) = job.object.attributes.status {
+                return Ok(job);
             }
+
+            // Still processing, wait before next poll
+            tokio::time::sleep(tokio::time::Duration::from_secs(poll_interval)).await;
         }
 
         Err(crate::Error::unknown(
@@ -427,7 +451,7 @@ mod tests {
             status: Some(JobStatus::Running),
             scanned_files: Some(1000),
             matches: Some(10),
-            progress: Some(50),
+            progress: Some(50.0),
             ..Default::default()
         };
 
@@ -435,7 +459,7 @@ mod tests {
         assert_eq!(attrs.notification_email.unwrap(), "test@example.com");
         assert_eq!(attrs.corpus.unwrap(), "main");
         assert_eq!(attrs.status.unwrap(), JobStatus::Running);
-        assert_eq!(attrs.progress.unwrap(), 50);
+        assert_eq!(attrs.progress.unwrap(), 50.0);
     }
 
     #[test]
@@ -524,7 +548,7 @@ mod tests {
     fn test_job_progress() {
         let attrs = RetrohuntJobAttributes {
             status: Some(JobStatus::Running),
-            progress: Some(75),
+            progress: Some(75.0),
             eta: Some(300), // 5 minutes
             scanned_files: Some(750000),
             matches: Some(25),
@@ -532,7 +556,7 @@ mod tests {
         };
 
         assert_eq!(attrs.status.unwrap(), JobStatus::Running);
-        assert_eq!(attrs.progress.unwrap(), 75);
+        assert_eq!(attrs.progress.unwrap(), 75.0);
         assert_eq!(attrs.eta.unwrap(), 300);
         assert_eq!(attrs.scanned_files.unwrap(), 750000);
         assert_eq!(attrs.matches.unwrap(), 25);

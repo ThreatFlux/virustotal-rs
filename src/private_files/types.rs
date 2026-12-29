@@ -151,4 +151,8 @@ pub struct ProcessInfo {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub process_id: Option<String>,
+
+    /// Child processes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub children: Option<Vec<ProcessInfo>>,
 }

@@ -98,6 +98,7 @@ fn test_file_behavior_summary_fields() {
         ja3_digests: None,
         command_executions: None,
         sigma_analysis_results: None,
+        ..Default::default()
     };
 
     assert_eq!(summary.files_opened.unwrap().len(), 1);
@@ -115,6 +116,7 @@ fn test_process_tree_node() {
         process_id: Some("1234".to_string()),
         parent_process_id: Some("1000".to_string()),
         children: Some(vec![]),
+        ..Default::default()
     };
 
     assert_eq!(node.name, Some("explorer.exe".to_string()));
@@ -162,6 +164,7 @@ fn test_http_conversation() {
         request_method: Some("POST".to_string()),
         response_status: Some(200),
         response_body_size: Some(2048),
+        ..Default::default()
     };
 
     assert_eq!(conv.url, Some("https://example.com/api".to_string()));

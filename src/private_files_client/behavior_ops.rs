@@ -4,7 +4,7 @@
 //! behavior reports, MITRE data, dropped files, and detailed artifacts.
 
 use super::{PrivateFilesClient, Result};
-use crate::files::{FileBehavior, FileBehaviorSummary, MitreTrees};
+use crate::files::{FileBehaviorSummary, MitreTrees};
 use crate::objects::{Collection, CollectionIterator};
 use crate::private_files::{DroppedFile, PrivateFileBehavior};
 
@@ -20,7 +20,7 @@ impl<'a> PrivateFilesClient<'a> {
         sha256: &str,
         limit: Option<u32>,
         cursor: Option<&str>,
-    ) -> Result<Collection<FileBehavior>> {
+    ) -> Result<Collection<PrivateFileBehavior>> {
         let base_path = format!("private/files/{}/behaviours", urlencoding::encode(sha256));
         let url = Self::build_paginated_url(&base_path, limit, cursor);
         self.client.get(&url).await

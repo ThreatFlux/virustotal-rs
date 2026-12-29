@@ -302,22 +302,24 @@ pub struct PrivateUrl {
 }
 
 /// Private URL attributes
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PrivateUrlAttributes {
     /// URL
     pub url: Option<String>,
 
     /// Final URL after redirects
+    #[serde(rename = "last_final_url", alias = "final_url")]
     pub final_url: Option<String>,
 
     /// Title of the page
     pub title: Option<String>,
 
     /// Response headers
+    #[serde(rename = "last_http_response_headers", alias = "response_headers")]
     pub response_headers: Option<HashMap<String, String>>,
 
     /// HTML meta tags
-    pub html_meta: Option<HashMap<String, String>>,
+    pub html_meta: Option<HashMap<String, Vec<String>>>,
 
     /// Reputation score
     pub reputation: Option<i64>,
@@ -366,6 +368,20 @@ pub struct PrivateUrlAttributes {
 
     /// Last submission date  
     pub last_submission_date: Option<i64>,
+
+    /// Top-level domain
+    pub tld: Option<String>,
+
+    /// When the report is deleted (Unix timestamp)
+    pub expiration: Option<i64>,
+
+    /// Sightings of each tracker, keyed by tracker name
+    #[serde(default, deserialize_with = "crate::urls::trackers")]
+    pub trackers: Option<HashMap<String, Vec<crate::urls::TrackerInfo>>>,
+
+    /// Additional attributes
+    #[serde(flatten)]
+    pub additional_attributes: HashMap<String, serde_json::Value>,
 }
 
 /// Analysis statistics

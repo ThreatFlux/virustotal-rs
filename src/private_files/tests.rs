@@ -438,6 +438,7 @@ mod unit_tests {
                     processes_tree: Some(vec![ProcessInfo {
                         name: Some("malware.exe".to_string()),
                         process_id: Some("2340".to_string()),
+                        children: None,
                     }]),
                     registry_keys_opened: Some(vec!["HKCU\\Software\\Test".to_string()]),
                     sandbox_name: Some("`VirusTotal` Jujubox".to_string()),

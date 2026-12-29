@@ -48,6 +48,9 @@ pub enum ZipFileStatus {
     Timeout,
     ErrorStarting,
     ErrorCreating,
+    /// A status added after this release
+    #[serde(other)]
+    Unknown,
 }
 
 /// Request to create a ZIP file
@@ -136,22 +139,20 @@ impl<'a> ZipFilesClient<'a> {
         for _ in 0..max_iterations {
             let status = self.get_status(zip_file_id).await?;
 
-            if let Some(ref file_status) = status.object.attributes.status {
-                match file_status {
-                    ZipFileStatus::Finished => return Ok(status),
-                    ZipFileStatus::Timeout
+            match status.object.attributes.status {
+                Some(ZipFileStatus::Finished) => return Ok(status),
+                Some(
+                    ref file_status @ (ZipFileStatus::Timeout
                     | ZipFileStatus::ErrorStarting
-                    | ZipFileStatus::ErrorCreating => {
-                        return Err(crate::Error::unknown(format!(
-                            "ZIP file creation failed with status: {:?}",
-                            file_status
-                        )));
-                    }
-                    _ => {
-                        // Still processing, wait before next poll
-                        tokio::time::sleep(tokio::time::Duration::from_secs(poll_interval)).await;
-                    }
+                    | ZipFileStatus::ErrorCreating),
+                ) => {
+                    return Err(crate::Error::unknown(format!(
+                        "ZIP file creation failed with status: {:?}",
+                        file_status
+                    )));
                 }
+                // Still processing, wait before next poll
+                _ => tokio::time::sleep(tokio::time::Duration::from_secs(poll_interval)).await,
             }
         }
 

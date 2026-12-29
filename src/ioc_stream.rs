@@ -84,8 +84,12 @@ pub struct NotificationSource {
     /// Source ID
     pub id: String,
 
-    /// Source name
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Source name, which the API calls its label
+    #[serde(
+        rename = "label",
+        alias = "name",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<String>,
 }
 
