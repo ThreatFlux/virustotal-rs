@@ -1,7 +1,6 @@
 use crate::Client;
 use crate::mcp::McpResult;
 use crate::mcp::server::VtMcpServer;
-use serde_json::Value as JsonValue;
 use std::net::SocketAddr;
 
 #[cfg(feature = "mcp-jwt")]
@@ -9,7 +8,7 @@ use crate::mcp::auth::{JwtAuthLayer, JwtClaims, JwtConfig, JwtManager};
 #[cfg(feature = "mcp-oauth")]
 use crate::mcp::oauth::{OAuthClaims, OAuthConfig, OAuthError, OAuthState};
 #[cfg(any(feature = "mcp-jwt", feature = "mcp-oauth"))]
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowHeaders, AllowOrigin, CorsLayer};
 
 #[cfg(feature = "axum")]
 use axum::{
@@ -17,7 +16,8 @@ use axum::{
     routing::{get, post},
 };
 
-use super::common::handle_request;
+use super::common::{MirroredHeaders, Reply, handle_message, parse_error};
+use super::origin::AllowedOrigins;
 
 #[cfg(feature = "mcp-jwt")]
 type MaybeJwtConfig = JwtConfig;
@@ -39,7 +39,7 @@ pub async fn run_http_server_with_config(
     addr: SocketAddr,
     jwt_config: Option<MaybeJwtConfig>,
 ) -> McpResult<()> {
-    run_http_server_with_auth(client, addr, jwt_config, None).await
+    run_http_server_with_auth(client, addr, jwt_config, None, &[]).await
 }
 
 /// HTTP MCP server with OAuth authentication
@@ -49,16 +49,20 @@ pub async fn run_http_server_with_oauth(
     addr: SocketAddr,
     oauth_config: OAuthConfig,
 ) -> McpResult<()> {
-    run_http_server_with_auth(client, addr, None, Some(oauth_config)).await
+    run_http_server_with_auth(client, addr, None, Some(oauth_config), &[]).await
 }
 
 /// HTTP MCP server with both JWT and OAuth support
-async fn run_http_server_with_auth(
+///
+/// Web pages on this machine and in `allowed_origins` may send requests.
+pub(super) async fn run_http_server_with_auth(
     client: Client,
     addr: SocketAddr,
     jwt_config: Option<MaybeJwtConfig>,
     oauth_config: Option<MaybeOAuthConfig>,
+    allowed_origins: &[String],
 ) -> McpResult<()> {
+    let origins = AllowedOrigins::new(allowed_origins)?;
     tracing::info!(
         "Starting `VirusTotal` MCP server with HTTP transport on {}",
         addr
@@ -72,8 +76,10 @@ async fn run_http_server_with_auth(
     let server = VtMcpServer::new(client);
 
     #[cfg(feature = "axum")]
-    return configure_and_serve(server, addr, jwt_config, oauth_config).await;
+    return configure_and_serve(server, addr, jwt_config, oauth_config, origins).await;
 
+    #[cfg(not(feature = "axum"))]
+    let _ = origins;
     #[cfg(not(feature = "axum"))]
     Err(anyhow::anyhow!(
         "HTTP server requires axum feature to be enabled",
@@ -86,13 +92,14 @@ async fn configure_and_serve(
     addr: SocketAddr,
     _jwt_config: Option<MaybeJwtConfig>,
     _oauth_config: Option<MaybeOAuthConfig>,
+    origins: AllowedOrigins,
 ) -> McpResult<()> {
     #[cfg(feature = "mcp-oauth")]
     if let Some(config) = _oauth_config {
         tracing::info!("Enabling OAuth 2.1 authentication for HTTP server");
         validate_oauth_http_callback(&config)?;
         let oauth_state = OAuthState::new(config)?;
-        let app = oauth_router(server, oauth_state);
+        let app = oauth_router(server, oauth_state, origins);
         return serve_router(app, addr).await;
     }
 
@@ -100,11 +107,11 @@ async fn configure_and_serve(
     if let Some(config) = _jwt_config.clone() {
         tracing::info!("Enabling JWT authentication for HTTP server");
         let jwt_manager = JwtManager::new(config.clone());
-        let app = jwt_router(server, jwt_manager.clone());
+        let app = jwt_router(server, jwt_manager.clone(), origins);
         return serve_router(app, addr).await;
     }
 
-    let app = plain_router(server);
+    let app = plain_router(server, origins);
     serve_router(app, addr).await
 }
 
@@ -144,8 +151,13 @@ where
 
 #[cfg(all(feature = "axum", feature = "mcp-oauth"))]
 /// Construct the HTTP router with OAuth state and its authorization endpoints.
-fn oauth_router(server: VtMcpServer, oauth_state: OAuthState) -> axum::Router {
-    configure_oauth_routes(server, oauth_state)
+fn oauth_router(
+    server: VtMcpServer,
+    oauth_state: OAuthState,
+    origins: AllowedOrigins,
+) -> axum::Router {
+    let app = configure_oauth_routes(server, oauth_state).layer(cors(origins.clone()));
+    check_origin(app, origins)
 }
 
 #[cfg(all(feature = "axum", feature = "mcp-oauth"))]
@@ -156,13 +168,17 @@ fn configure_oauth_routes(server: VtMcpServer, oauth_state: OAuthState) -> axum:
         .route(oauth_state.callback_path(), get(oauth_callback))
         .layer(axum::Extension(oauth_state.clone()))
         .with_state((server, oauth_state))
-        .layer(CorsLayer::permissive())
 }
 
 #[cfg(all(feature = "axum", feature = "mcp-jwt"))]
 /// Construct the JWT-authenticated MCP router.
-fn jwt_router(server: VtMcpServer, jwt_manager: JwtManager) -> axum::Router {
-    configure_jwt_routes(server, jwt_manager)
+fn jwt_router(
+    server: VtMcpServer,
+    jwt_manager: JwtManager,
+    origins: AllowedOrigins,
+) -> axum::Router {
+    let app = configure_jwt_routes(server, jwt_manager).layer(cors(origins.clone()));
+    check_origin(app, origins)
 }
 
 #[cfg(all(feature = "axum", feature = "mcp-jwt"))]
@@ -173,13 +189,46 @@ fn configure_jwt_routes(server: VtMcpServer, jwt_manager: JwtManager) -> axum::R
         .route("/auth/refresh", post(refresh_token))
         .with_state((server, jwt_manager.clone()))
         .layer(JwtAuthLayer::new(jwt_manager))
-        .layer(CorsLayer::permissive())
 }
 
 #[cfg(feature = "axum")]
 /// Construct the explicitly unauthenticated MCP router.
-fn plain_router(server: VtMcpServer) -> axum::Router {
-    configure_plain_routes(server)
+fn plain_router(server: VtMcpServer, origins: AllowedOrigins) -> axum::Router {
+    check_origin(configure_plain_routes(server), origins)
+}
+
+#[cfg(feature = "axum")]
+/// Refuse requests from web pages that aren't allowed, before anything else runs.
+fn check_origin(app: axum::Router, origins: AllowedOrigins) -> axum::Router {
+    app.layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let allowed = request
+                .headers()
+                .get_all(axum::http::header::ORIGIN)
+                .iter()
+                .all(|origin| origins.allows(origin.as_bytes()));
+            async move {
+                if allowed {
+                    next.run(request).await
+                } else {
+                    use axum::response::IntoResponse;
+                    axum::http::StatusCode::FORBIDDEN.into_response()
+                }
+            }
+        },
+    ))
+}
+
+#[cfg(any(feature = "mcp-jwt", feature = "mcp-oauth"))]
+/// Let allowed web pages read the replies to their requests.
+fn cors(origins: AllowedOrigins) -> CorsLayer {
+    use axum::http::Method;
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(move |origin, _| {
+            origins.allows(origin.as_bytes())
+        }))
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers(AllowHeaders::mirror_request())
 }
 
 #[cfg(feature = "axum")]
@@ -201,18 +250,50 @@ async fn serve_router(app: axum::Router, addr: SocketAddr) -> McpResult<()> {
 }
 
 #[cfg(feature = "axum")]
-/// Dispatch one decoded JSON-RPC request to the MCP server.
-async fn process_request(server: &VtMcpServer, request: JsonValue) -> JsonValue {
-    handle_request(server, request).await
+type RpcBody = Result<axum::Json<serde_json::Value>, axum::extract::rejection::JsonRejection>;
+
+#[cfg(feature = "axum")]
+/// Answer one JSON-RPC message. A notification is accepted without a body.
+async fn process_request(
+    server: &VtMcpServer,
+    headers: &axum::http::HeaderMap,
+    body: RpcBody,
+) -> axum::response::Response {
+    use axum::{http::StatusCode, response::IntoResponse};
+
+    let header = |name: &str| {
+        let value = headers.get(name)?;
+        // Keep a value that isn't text, so that it counts as wrong and not as absent.
+        Some(String::from_utf8_lossy(value.as_bytes()).into_owned())
+    };
+    let reply = match body {
+        Ok(axum::Json(message)) => {
+            let headers = MirroredHeaders {
+                version: header("mcp-protocol-version"),
+                method: header("mcp-method"),
+                name: header("mcp-name"),
+            };
+            handle_message(server, message, Some(&headers)).await
+        }
+        Err(rejection) => Some(parse_error(rejection.status().as_u16())),
+    };
+    match reply {
+        Some(Reply { status, body }) => {
+            let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            (status, axum::Json(body)).into_response()
+        }
+        None => StatusCode::ACCEPTED.into_response(),
+    }
 }
 
 #[cfg(feature = "axum")]
 /// Process JSON-RPC for the unauthenticated transport.
 async fn handle_http_request(
     axum::extract::State(server): axum::extract::State<VtMcpServer>,
-    axum::Json(request): axum::Json<JsonValue>,
-) -> Result<axum::Json<JsonValue>, axum::http::StatusCode> {
-    Ok(axum::Json(process_request(&server, request).await))
+    headers: axum::http::HeaderMap,
+    body: RpcBody,
+) -> axum::response::Response {
+    process_request(&server, &headers, body).await
 }
 
 #[cfg(all(feature = "axum", feature = "mcp-jwt"))]
@@ -220,9 +301,10 @@ async fn handle_http_request(
 async fn handle_http_request_jwt(
     axum::extract::State((server, _)): axum::extract::State<(VtMcpServer, JwtManager)>,
     _claims: JwtClaims,
-    axum::Json(request): axum::Json<JsonValue>,
-) -> Result<axum::Json<JsonValue>, axum::http::StatusCode> {
-    Ok(axum::Json(process_request(&server, request).await))
+    headers: axum::http::HeaderMap,
+    body: RpcBody,
+) -> axum::response::Response {
+    process_request(&server, &headers, body).await
 }
 
 #[cfg(all(feature = "axum", feature = "mcp-oauth"))]
@@ -230,9 +312,10 @@ async fn handle_http_request_jwt(
 async fn handle_http_request_oauth(
     axum::extract::State((server, _)): axum::extract::State<(VtMcpServer, OAuthState)>,
     _claims: OAuthClaims,
-    axum::Json(request): axum::Json<JsonValue>,
-) -> Result<axum::Json<JsonValue>, axum::http::StatusCode> {
-    Ok(axum::Json(process_request(&server, request).await))
+    headers: axum::http::HeaderMap,
+    body: RpcBody,
+) -> axum::response::Response {
+    process_request(&server, &headers, body).await
 }
 
 #[cfg(feature = "axum")]
@@ -522,7 +605,7 @@ mod password_auth_tests {
                 .build()
                 .unwrap(),
         );
-        let app = super::jwt_router(server, manager.clone());
+        let app = super::jwt_router(server, manager.clone(), super::AllowedOrigins::default());
         let response = app
             .oneshot(
                 Request::builder()
@@ -603,7 +686,7 @@ mod oauth_http_tests {
                 .build()
                 .unwrap(),
         );
-        oauth_router(server, state)
+        oauth_router(server, state, AllowedOrigins::default())
     }
 
     /// Run an isolated provider expecting exactly one authorization-code exchange.
@@ -851,5 +934,185 @@ mod oauth_http_tests {
             app.oneshot(other).await.unwrap().status(),
             StatusCode::SEE_OTHER
         );
+    }
+}
+
+#[cfg(all(test, feature = "axum", feature = "tower"))]
+mod transport_tests {
+    use super::*;
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+        response::Response,
+    };
+    use serde_json::{Value as JsonValue, json};
+    use tower::ServiceExt;
+
+    fn server() -> VtMcpServer {
+        VtMcpServer::new(
+            crate::ClientBuilder::new()
+                .api_key("fixture-api-key")
+                .build()
+                .unwrap(),
+        )
+    }
+
+    fn app() -> Router {
+        let origins = AllowedOrigins::new(&["https://app.example.com".to_string()]).unwrap();
+        plain_router(server(), origins)
+    }
+
+    async fn post_to(app: Router, headers: &[(&str, &str)], body: &JsonValue) -> Response {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(Body::from(body.to_string())).unwrap();
+        app.oneshot(request).await.unwrap()
+    }
+
+    async fn json_body(response: Response) -> JsonValue {
+        let body = to_bytes(response.into_body(), 65536).await.unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    fn list() -> JsonValue {
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    }
+
+    fn current(method: &str) -> JsonValue {
+        json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": {"_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {}
+        }}})
+    }
+
+    #[tokio::test]
+    async fn pages_from_other_sites_are_refused() {
+        for (origin, status) in [
+            ("https://evil.example", StatusCode::FORBIDDEN),
+            ("null", StatusCode::FORBIDDEN),
+            ("http://localhost:6274", StatusCode::OK),
+            ("https://app.example.com", StatusCode::OK),
+        ] {
+            let response = post_to(app(), &[("origin", origin)], &list()).await;
+            assert_eq!(response.status(), status, "{origin}");
+        }
+        assert_eq!(post_to(app(), &[], &list()).await.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn notifications_are_accepted_without_a_body() {
+        let message = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+        let response = post_to(app(), &[], &message).await;
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert!(body.is_empty());
+    }
+
+    #[tokio::test]
+    async fn current_clients_are_served_and_checked() {
+        let headers = [
+            ("mcp-protocol-version", "2026-07-28"),
+            ("mcp-method", "server/discover"),
+        ];
+        let response = post_to(app(), &headers, &current("server/discover")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = json_body(response).await;
+        assert_eq!(body["result"]["supportedVersions"][0], "2026-07-28");
+
+        let response = post_to(app(), &headers, &current("tools/list")).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(json_body(response).await["error"]["code"], -32020);
+
+        let headers = [
+            ("mcp-protocol-version", "2026-07-28"),
+            ("mcp-method", "ping"),
+        ];
+        let response = post_to(app(), &headers, &current("ping")).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(json_body(response).await["error"]["code"], -32601);
+    }
+
+    #[tokio::test]
+    async fn only_post_reaches_the_endpoint_and_its_body_must_be_json() {
+        for method in ["GET", "DELETE"] {
+            let request = Request::builder().method(method).uri("/");
+            let response = app()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        }
+        let request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json");
+        let response = app().oneshot(request.body(Body::from("{")).unwrap()).await;
+        let response = response.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(json_body(response).await["error"]["code"], -32700);
+    }
+
+    /// The new protocol has no handshake, so no request may slip past sign-in.
+    #[cfg(feature = "mcp-jwt")]
+    #[tokio::test]
+    async fn every_method_needs_a_valid_token_when_sign_in_is_on() {
+        let manager = JwtManager::new(JwtConfig::new("fixture-signing-secret"));
+        let token = manager.generate_readonly_token("fixture-user").unwrap();
+        let app = jwt_router(server(), manager, AllowedOrigins::default());
+        let discover = [
+            ("mcp-protocol-version", "2026-07-28"),
+            ("mcp-method", "server/discover"),
+        ];
+        let notification = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+        let initialize = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"});
+        for message in [current("server/discover"), notification, initialize, list()] {
+            let response = post_to(app.clone(), &discover, &message).await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{message}");
+        }
+
+        let bearer = format!("Bearer {token}");
+        let signed_in = [discover[0], discover[1], ("authorization", bearer.as_str())];
+        let response = post_to(app.clone(), &signed_in, &current("server/discover")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let elsewhere = [("origin", "https://evil.example"), signed_in[2]];
+        let response = post_to(app, &elsewhere, &list()).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[cfg(feature = "mcp-jwt")]
+    #[tokio::test]
+    async fn only_allowed_pages_may_read_replies() {
+        let manager = JwtManager::new(JwtConfig::new("fixture-signing-secret"));
+        let app = jwt_router(server(), manager, AllowedOrigins::default());
+        let preflight = |origin: &str| {
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/")
+                .header("origin", origin)
+                .header("access-control-request-method", "POST")
+                .header("access-control-request-headers", "authorization")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let local = app.clone().oneshot(preflight("http://localhost:6274"));
+        let local = local.await.unwrap();
+        let headers = local.headers();
+        assert_eq!(
+            headers["access-control-allow-origin"],
+            "http://localhost:6274"
+        );
+        assert_eq!(headers["access-control-allow-headers"], "authorization");
+        let other = app
+            .oneshot(preflight("https://evil.example"))
+            .await
+            .unwrap();
+        assert_eq!(other.status(), StatusCode::FORBIDDEN);
+        assert!(!other.headers().contains_key("access-control-allow-origin"));
     }
 }

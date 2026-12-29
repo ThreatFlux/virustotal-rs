@@ -25,7 +25,7 @@ Environment helpers and binaries use these variables:
 | `ClientUtils::from_common_env()` | First present: `VIRUSTOTAL_API_KEY`, `VT_API_KEY`, `VTI_API_KEY` |
 | `ClientUtils::from_private_env()` | First present: `VT_PRIVATE_API_KEY`, `VIRUSTOTAL_PRIVATE_API_KEY` |
 | `vt-cli` | `--api-key`, then `VTI_API_KEY` |
-| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` |
+| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` and `MCP_ALLOWED_ORIGINS` (comma-separated web origins allowed besides local pages) |
 
 Use `VIRUSTOTAL_API_KEY` for new library integrations. The additional names exist for compatibility with existing applications and examples.
 

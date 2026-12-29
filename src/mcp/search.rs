@@ -351,9 +351,11 @@ async fn search_domain(client: &Client, domain: &str) -> McpResult<ThreatIntelli
 
 /// Search for URL information
 async fn search_url(client: &Client, url: &str) -> McpResult<ThreatIntelligence> {
-    use base64::{Engine as _, engine::general_purpose};
-    let url_id = general_purpose::STANDARD.encode(url);
-    let url_info = client.urls().get(&url_id).await.map_err(convert_vt_error)?;
+    let url_info = client
+        .urls()
+        .get_by_url(url)
+        .await
+        .map_err(convert_vt_error)?;
 
     let stats = url_info
         .object

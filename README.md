@@ -172,6 +172,8 @@ SERVER_MODE=stdio VIRUSTOTAL_API_KEY="your-api-key" \
 
 Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer.
 
+The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it answers web pages on the same machine only. List other sites in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`.
+
 ## Documentation
 
 - [API reference](https://docs.rs/virustotal-rs)

@@ -5,6 +5,7 @@
 mod common;
 pub mod config;
 pub mod http;
+mod origin;
 pub mod stdio;
 
 pub use config::{ServerConfig, run_server_from_env, run_server_simple};

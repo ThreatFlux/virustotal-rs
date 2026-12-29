@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `groups().is_administrator()` returned `true` for every reply that parsed, so a user who is not an administrator passed the check. It now returns the boolean the API sends, `is_member()` does the same, and both return an error when the lookup fails.
 
+- The MCP server refuses HTTP requests from web pages on other sites, which stops DNS rebinding against a local server. Its JWT and OAuth routes no longer allow every origin. Set `MCP_ALLOWED_ORIGINS` or `ServerConfig::allow_origin()` for a site that needs access.
+
 ### Fixed
 
+- The MCP server writes nothing before the first request on stdio, never answers a notification, reports its real version, and looks URLs up by the right id.
 - `CreateGraphRequest::with_visibility(GraphVisibility::Private)` now sends `private: true`, the attribute the API reads. Before, it sent only an undocumented `visibility`, so check the visibility of graphs created with earlier versions.
 - Graph sharing uses the documented `relationships/editors` and `relationships/viewers` paths, and removing access sends one request per user.
 - Ascending sorts and cursors are encoded in every list call, and `collections().list()` works with only a limit or cursor.
@@ -25,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- MCP `2026-07-28`: per-request metadata, `server/discover`, and header checks over HTTP. Clients of `2025-11-25`, `2025-06-18`, and `2024-11-05` still connect with `initialize`, and `ping` works.
 - `graphs()`: nodes, links, and `private` on create and update, `grant_graph_access()`, `revoke_graph_access()`, `check_graph_access()` for users and groups, and `get_graph_owner()`.
 - `operations().get()` for background jobs, and `livehunt().get_relationship()`.
 

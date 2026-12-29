@@ -41,7 +41,7 @@ impl VtMcpServer {
     pub fn get_server_info(&self) -> JsonValue {
         json!({
             "name": "virustotal-sdk",
-            "version": "0.1.0",
+            "version": env!("CARGO_PKG_VERSION"),
             "description": "`VirusTotal` threat intelligence MCP server"
         })
     }
@@ -156,9 +156,7 @@ impl VtMcpServer {
     /// Handle get_url_report tool call
     async fn handle_get_url_report(&self, arguments: &JsonValue) -> McpResult<JsonValue> {
         self.fetch_report(arguments, "url", |c, url| async move {
-            use base64::{Engine as _, engine::general_purpose};
-            let url_id = general_purpose::STANDARD.encode(&url);
-            c.urls().get(&url_id).await.map_err(convert_vt_error)
+            c.urls().get_by_url(&url).await.map_err(convert_vt_error)
         })
         .await
     }
@@ -185,6 +183,36 @@ mod tests {
     use super::*;
     use crate::{ApiTier, ClientBuilder};
 
+    /// VirusTotal takes a URL's id as unpadded URL-safe base64.
+    #[tokio::test]
+    async fn urls_are_looked_up_by_their_unpadded_id() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let api = MockServer::start().await;
+        let report = json!({"data": {
+            "type": "url", "id": "u1", "attributes": {"last_final_url": "https://a.example/"}
+        }});
+        Mock::given(method("GET"))
+            .and(path("/urls/aHR0cHM6Ly9hLmV4YW1wbGUvP3E9fn5-Pz8_"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(report))
+            .expect(2)
+            .mount(&api)
+            .await;
+        let client = ClientBuilder::new()
+            .api_key("test_key")
+            .tier(ApiTier::Premium)
+            .base_url(format!("{}/", api.uri()))
+            .build()
+            .unwrap();
+        let server = VtMcpServer::new(client);
+        let url = "https://a.example/?q=~~~???";
+        for (tool, field) in [("get_url_report", "url"), ("vti_search", "indicator")] {
+            let found = server.handle_tool_call(tool, &json!({field: url})).await;
+            assert!(found.is_ok(), "{tool}: {found:?}");
+        }
+    }
+
     #[tokio::test]
     async fn test_server_creation() {
         let client = ClientBuilder::new()
@@ -198,7 +226,7 @@ mod tests {
         // Test server info
         let info = server.get_server_info();
         assert!(info["name"].as_str().unwrap() == "virustotal-sdk");
-        assert!(info["version"].as_str().unwrap() == "0.1.0");
+        assert!(info["version"].as_str().unwrap() == env!("CARGO_PKG_VERSION"));
 
         // Test capabilities
         let capabilities = server.get_server_capabilities();
