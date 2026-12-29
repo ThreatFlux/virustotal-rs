@@ -79,4 +79,4 @@ These enums have new variants. Add an arm if you match one without a wildcard:
 | Enum | New variants |
 | --- | --- |
 | `AnalysisStatus`, `JobStatus`, `ZipFileStatus` | `Unknown`, for a status that VirusTotal adds later |
-| `GraphOrder` | `NodesCount`, `ViewsCount`, and `CommentsCount`, each with `Asc` and `Desc` |
+| `GraphOrder` | `Owner`, `ViewsCount`, and `CommentsCount`, each with `Asc` and `Desc` |
