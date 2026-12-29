@@ -28,6 +28,9 @@ mod reports;
 mod requests;
 #[path = "current_api/search_urls.rs"]
 mod search_urls;
+#[cfg(feature = "gti")]
+#[path = "current_api/summaries.rs"]
+mod summaries;
 #[path = "current_api/uploads.rs"]
 mod uploads;
 
