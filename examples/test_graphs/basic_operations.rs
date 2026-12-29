@@ -144,8 +144,8 @@ pub async fn test_graph_filters(graph_client: &GraphClient<'_>) {
     print_step_header(13, "FILTERING BY OWNER");
     filter_graphs_by_owner(graph_client).await;
 
-    print_step_header(14, "FILTERING BY TAG");
-    filter_graphs_by_tag(graph_client).await;
+    print_step_header(14, "FILTERING BY NAME");
+    filter_graphs_by_name(graph_client).await;
 }
 
 pub async fn filter_graphs_by_owner(graph_client: &GraphClient<'_>) {
@@ -162,19 +162,19 @@ pub async fn filter_graphs_by_owner(graph_client: &GraphClient<'_>) {
     }
 }
 
-pub async fn filter_graphs_by_tag(graph_client: &GraphClient<'_>) {
+pub async fn filter_graphs_by_name(graph_client: &GraphClient<'_>) {
     match graph_client
         .list_graphs(Some("name:malware"), None, Some(5), None)
         .await
     {
         Ok(graphs) => {
             println!(
-                "   ✓ Found {} graphs tagged with 'malware'",
+                "   ✓ Found {} graphs with 'malware' in their name",
                 graphs.data.len()
             );
         }
         Err(e) => {
-            println!("   ✗ Error filtering by tag: {}", e);
+            println!("   ✗ Error filtering by name: {}", e);
         }
     }
 }

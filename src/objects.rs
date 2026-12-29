@@ -34,14 +34,27 @@ where
             object_type: String,
             id: String,
             links: Option<Links>,
-            attributes: Option<T>,
+            /// The outer `None` is a missing field, the inner one an explicit `null`
+            #[serde(default, deserialize_with = "present")]
+            attributes: Option<Option<T>>,
             relationships: Option<HashMap<String, Relationship>>,
+        }
+
+        fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+        where
+            D: Deserializer<'de>,
+            T: Deserialize<'de>,
+        {
+            Option::deserialize(deserializer).map(Some)
         }
 
         let wire = Wire::<T>::deserialize(deserializer)?;
         let attributes = match wire.attributes {
-            Some(attributes) => attributes,
-            None => T::deserialize(NoAttributes(PhantomData))?,
+            Some(Some(attributes)) => attributes,
+            absent => T::deserialize(NoAttributes {
+                null: absent.is_some(),
+                error: PhantomData,
+            })?,
         };
         Ok(Self {
             object_type: wire.object_type,
@@ -53,14 +66,43 @@ where
     }
 }
 
-/// Stands for missing attributes: `None` for an optional type, else an empty map.
-struct NoAttributes<E>(PhantomData<E>);
+/// Stands for attributes that are missing or `null`: `None` for an optional type and an
+/// empty map for a struct. A type that takes any value sees whether there was a `null`.
+struct NoAttributes<E> {
+    null: bool,
+    error: PhantomData<E>,
+}
 
 impl<'de, E: serde::de::Error> Deserializer<'de> for NoAttributes<E> {
     type Error = E;
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
+        if self.null {
+            visitor.visit_unit()
+        } else {
+            self.deserialize_map(visitor)
+        }
+    }
+
+    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
         visitor.visit_map(MapDeserializer::new(std::iter::empty::<(&str, &str)>()))
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        _fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, E> {
+        self.deserialize_map(visitor)
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, E> {
+        visitor.visit_newtype_struct(self)
     }
 
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
@@ -69,7 +111,7 @@ impl<'de, E: serde::de::Error> Deserializer<'de> for NoAttributes<E> {
 
     serde::forward_to_deserialize_any! {
         bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
-        unit unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier
+        unit unit_struct seq tuple tuple_struct enum identifier
         ignored_any
     }
 }

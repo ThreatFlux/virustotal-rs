@@ -320,6 +320,16 @@ fn objects_without_attributes_or_related_objects_decode() {
     type Loose = virustotal_rs::objects::Object<Option<Vec<String>>>;
     let bare: Loose = serde_json::from_value(json!({"type": "x", "id": "1"})).unwrap();
     assert!(bare.attributes.is_none());
+    type Any = virustotal_rs::objects::Object<Value>;
+    let absent: Any = serde_json::from_value(json!({"type": "x", "id": "1"})).unwrap();
+    assert_eq!(absent.attributes, json!({}));
+    let null = json!({"type": "x", "id": "1", "attributes": null});
+    let any: Any = serde_json::from_value(null.clone()).unwrap();
+    assert_eq!(any.attributes, Value::Null);
+    let unit: virustotal_rs::objects::Object<()> = serde_json::from_value(null.clone()).unwrap();
+    assert_eq!(unit.attributes, ());
+    let file: virustotal_rs::File = serde_json::from_value(null).unwrap();
+    assert!(file.object.attributes.sha256.is_none());
     let orphan = json!({"type": "x", "id": "1", "relationships": {"user": {"data": null}}});
     let orphan: Loose = serde_json::from_value(orphan).unwrap();
     assert!(orphan.relationships.unwrap().contains_key("user"));

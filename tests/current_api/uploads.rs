@@ -99,26 +99,26 @@ async fn public_uploads_send_the_password_when_asking_for_the_url() {
 #[tokio::test]
 async fn an_upload_never_goes_to_another_service() {
     let elsewhere = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(200))
-        .expect(0)
-        .mount(&elsewhere)
-        .await;
     let server = MockServer::start().await;
     let other = format!("{}/steal", elsewhere.uri());
-    Mock::given(method("POST"))
-        .and(path("/_ah/upload/moved"))
-        .respond_with(ResponseTemplate::new(307).insert_header("location", other.as_str()))
-        .expect(1)
-        .mount(&server)
-        .await;
     let client = client(&server);
     let private = client.private_files();
     let direct = private.upload_large_file(&other, b"sample").await;
     assert!(direct.is_err());
-    let moved = format!("{}/_ah/upload/moved", server.uri());
-    let redirected = private.upload_large_file(&moved, b"sample").await;
-    assert!(redirected.is_err());
+    // A 302 or 303 would turn into a GET that carries the API key.
+    for status in [302, 303, 307, 308] {
+        let endpoint = format!("/_ah/upload/{status}");
+        Mock::given(method("POST"))
+            .and(path(endpoint.as_str()))
+            .respond_with(ResponseTemplate::new(status).insert_header("location", other.as_str()))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let url = format!("{}{endpoint}", server.uri());
+        let redirected = private.upload_large_file(&url, b"sample").await;
+        assert!(redirected.is_err(), "{status}");
+    }
+    assert!(elsewhere.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]

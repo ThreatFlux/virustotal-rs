@@ -16,7 +16,8 @@ pub struct ServerConfig {
     /// Server address for HTTP mode (optional)
     pub http_addr: Option<SocketAddr>,
     /// Web pages that may use the HTTP server, such as `https://app.example.com`.
-    /// Pages on this machine always may.
+    /// With a sign-in, pages on this machine may too. Without one, list them as well,
+    /// such as `http://localhost:6274`.
     pub allowed_origins: Vec<String>,
     /// Enable debug logging
     pub debug: bool,

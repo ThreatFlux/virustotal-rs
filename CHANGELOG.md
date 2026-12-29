@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `livehunt().delete_all_rulesets()` works. It confirms with your username and returns the background operation.
 - `private_urls().get_relationship_descriptors()` asks for descriptors instead of full objects.
 - Single-object replies are read from their `data` envelope in graphs, collections, Livehunt, Retrohunt, ZIP files, the IoC stream, crowdsourced YARA rules, threat actors, references, groups, URLs, and private files. These calls failed to parse real replies before.
-- Private uploads over 32 MB no longer panic. `upload_file()` and `upload_large_file()` request an upload URL and stream to it, and a password for a protected archive is sent with it.
+- Private uploads over 32 MB no longer panic. `upload_file()` requests a one-time upload URL for them, and sends the password of a protected archive with that request. `upload_large_file()` sends a file to a URL that you requested with `create_upload_url()`.
 - Report types decode the documented payloads: domain DNS records, URL redirects and trackers, private URL fields, Sigma summaries, sandbox verdicts, IDS alerts, popular threat categories, Retrohunt progress and dates, and sandbox behavior.
 - Waiting for a Retrohunt job or ZIP file no longer loops without a pause on a zero interval or an unknown status.
 
