@@ -503,3 +503,28 @@ async fn a_summary_never_follows_an_insecure_address() {
     let iocs = [IocRef::new(IocKind::Ip, "8.8.8.8")];
     assert!(gti(&server).summarize(&iocs).await.is_err());
 }
+
+#[tokio::test]
+async fn the_count_decides_whether_there_is_a_subscription() {
+    let server = MockServer::start().await;
+    let stream_only = Some(SubscriptionPreferences::default());
+    let empty = json!({"attributes": {}});
+    let mail = json!({"attributes": {"daily_email": true}});
+    let cases = [
+        (json!({"count": 1}), empty.clone(), stream_only.clone()),
+        (json!({"count": true}), empty.clone(), stream_only.clone()),
+        (json!({"count": 1}), json!({}), stream_only),
+        (json!({"count": 0}), mail.clone(), None),
+        (json!({"count": false}), mail, None),
+        (json!({}), empty, None),
+    ];
+    let gti = gti(&server);
+    for (index, (meta, data, expected)) in cases.into_iter().enumerate() {
+        let id = format!("report--{index}");
+        let endpoint = format!("collections/{id}/subscription_preferences");
+        let reply = ok(json!({"meta": meta, "data": data}));
+        expect(&server, "GET", &endpoint, Value::Null, reply).await;
+        let found = gti.get_subscription(&id).await.unwrap();
+        assert_eq!(found, expected, "case {index}");
+    }
+}

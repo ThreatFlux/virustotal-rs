@@ -498,13 +498,23 @@ impl GtiClient {
     pub async fn get_subscription(&self, id: &str) -> Result<Option<SubscriptionPreferences>> {
         let reply: Value = self.0.get(&Self::subscription(id)?).await?;
         // Documented as a boolean that is 0 or 1.
-        if [json!(0), json!(false)].contains(&reply["meta"]["count"]) {
+        let subscribed = match &reply["meta"]["count"] {
+            Value::Bool(count) => Some(*count),
+            count => count.as_u64().map(|count| count > 0),
+        };
+        let mut data = unwrap_object(reply);
+        let attributes = data.get_mut("attributes").map_or(Value::Null, Value::take);
+        let empty = attributes.as_object().is_none_or(Map::is_empty);
+        // Without a count, only preferences show that there is a subscription.
+        if !subscribed.unwrap_or(!empty) {
             return Ok(None);
         }
-        let mut data = unwrap_object(reply);
-        let attributes = data.get_mut("attributes").map(Value::take);
-        let attributes = attributes.filter(|value| value.as_object() != Some(&Map::new()));
-        Ok(attributes.map(serde_json::from_value).transpose()?)
+        // No preferences means the defaults: the IoC Stream, without mail.
+        Ok(Some(if empty {
+            SubscriptionPreferences::default()
+        } else {
+            serde_json::from_value(attributes)?
+        }))
     }
 
     /// Hear about new indicators and changes of a threat.
