@@ -225,6 +225,7 @@ fn test_premium_module_getters(client: &Client) {
 
 // Helper function to test threat intelligence getters
 fn test_threat_intel_getters(client: &Client) {
+    #[allow(deprecated)]
     let _threat_actors = client.threat_actors();
     let _attack_tactics = client.attack_tactics();
     let _attack_techniques = client.attack_techniques();

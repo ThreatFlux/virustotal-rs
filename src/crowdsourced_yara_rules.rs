@@ -125,7 +125,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
             params.push(format!("filter={}", urlencoding::encode(f)));
         }
         if let Some(o) = order {
-            params.push(format!("order={}", o.to_string()));
+            params.push(format!("order={}", urlencoding::encode(o.to_string())));
         }
         if let Some(l) = limit {
             params.push(format!("limit={}", l));

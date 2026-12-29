@@ -214,7 +214,7 @@ impl<'a> ThreatActorsClient<'a> {
         }
 
         if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
+            url.push_str(&format!("order={}&", urlencoding::encode(&o.to_string())));
         }
 
         if let Some(l) = limit {
@@ -222,7 +222,7 @@ impl<'a> ThreatActorsClient<'a> {
         }
 
         if let Some(c) = cursor {
-            url.push_str(&format!("cursor={}&", c));
+            url.push_str(&format!("cursor={}&", urlencoding::encode(c)));
         }
 
         // Remove trailing '&' or '?'
@@ -244,7 +244,7 @@ impl<'a> ThreatActorsClient<'a> {
         }
 
         if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
+            url.push_str(&format!("order={}&", urlencoding::encode(&o.to_string())));
         }
 
         // Remove trailing '&' or '?'
@@ -387,6 +387,9 @@ impl<'a> ThreatActorsClient<'a> {
 
 impl Client {
     /// Get the Threat Actors client for threat actor operations
+    #[deprecated(
+        note = "VirusTotal replaced this API. Use collections() with the filter `collection_type:threat-actor`"
+    )]
     pub fn threat_actors(&self) -> ThreatActorsClient<'_> {
         ThreatActorsClient::new(self)
     }

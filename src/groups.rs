@@ -16,7 +16,7 @@ impl GroupsClient {
 
     /// Helper to build group endpoint URL
     fn build_group_endpoint(&self, id: &str) -> String {
-        format!("groups/{}", id)
+        format!("groups/{}", urlencoding::encode(id))
     }
 
     /// Helper to build query parameters
@@ -26,7 +26,7 @@ impl GroupsClient {
             params.push(format!("limit={}", l));
         }
         if let Some(c) = cursor {
-            params.push(format!("cursor={}", c));
+            params.push(format!("cursor={}", urlencoding::encode(c)));
         }
 
         if !params.is_empty() {
@@ -46,9 +46,13 @@ impl GroupsClient {
         use_relationships_path: bool,
     ) -> String {
         let base_endpoint = if use_relationships_path {
-            format!("groups/{}/relationships/{}", id, relationship)
+            format!(
+                "groups/{}/relationships/{}",
+                urlencoding::encode(id),
+                relationship
+            )
         } else {
-            format!("groups/{}/{}", id, relationship)
+            format!("groups/{}/{}", urlencoding::encode(id), relationship)
         };
 
         let query_params = self.build_query_params(limit, cursor);
@@ -375,7 +379,10 @@ impl GroupsClient {
         id: &str,
         relationship: &str,
     ) -> CollectionIterator<'_, T> {
-        CollectionIterator::new(&self.client, format!("groups/{}/{}", id, relationship))
+        CollectionIterator::new(
+            &self.client,
+            format!("groups/{}/{}", urlencoding::encode(id), relationship),
+        )
     }
 }
 

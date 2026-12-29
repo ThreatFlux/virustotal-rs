@@ -16,7 +16,7 @@ impl UsersClient {
 
     /// Helper to build user endpoint URL
     fn build_user_endpoint(&self, id: &str) -> String {
-        format!("users/{}", id)
+        format!("users/{}", urlencoding::encode(id))
     }
 
     /// Helper to build query parameters
@@ -26,7 +26,7 @@ impl UsersClient {
             params.push(format!("limit={}", l));
         }
         if let Some(c) = cursor {
-            params.push(format!("cursor={}", c));
+            params.push(format!("cursor={}", urlencoding::encode(c)));
         }
 
         if !params.is_empty() {
@@ -46,9 +46,13 @@ impl UsersClient {
         use_relationships_path: bool,
     ) -> String {
         let base_endpoint = if use_relationships_path {
-            format!("users/{}/relationships/{}", id, relationship)
+            format!(
+                "users/{}/relationships/{}",
+                urlencoding::encode(id),
+                relationship
+            )
         } else {
-            format!("users/{}/{}", id, relationship)
+            format!("users/{}/{}", urlencoding::encode(id), relationship)
         };
 
         let query_params = self.build_query_params(limit, cursor);
@@ -194,7 +198,10 @@ impl UsersClient {
         id: &str,
         relationship: &str,
     ) -> CollectionIterator<'_, T> {
-        CollectionIterator::new(&self.client, format!("users/{}/{}", id, relationship))
+        CollectionIterator::new(
+            &self.client,
+            format!("users/{}/{}", urlencoding::encode(id), relationship),
+        )
     }
 }
 

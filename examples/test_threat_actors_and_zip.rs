@@ -68,6 +68,9 @@ async fn test_threat_actors_api(
     client: &virustotal_rs::Client,
 ) -> Result<(), Box<dyn std::error::Error>> {
     print_section_header(1, "THREAT ACTORS API");
+    // Still works for older keys. New code lists collections with the filter
+    // `collection_type:threat-actor`.
+    #[allow(deprecated)]
     let threat_actors_client = client.threat_actors();
 
     // List threat actors

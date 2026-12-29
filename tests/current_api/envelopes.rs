@@ -164,6 +164,7 @@ async fn notifications_rules_references_and_actors_decode_from_their_envelopes()
 
     let body = enveloped("threat_actor", "APT1", json!({"aliases": ["Comment Crew"]}));
     let server = serve("GET", "threat_actors/APT1", body).await;
+    #[allow(deprecated)]
     let read = client(&server).threat_actors().get("APT1").await;
     assert_eq!(read.unwrap().object.attributes.aliases.unwrap().len(), 1);
 }

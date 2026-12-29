@@ -23,10 +23,10 @@ impl<'a> LivehuntClient<'a> {
             params.push(format!("filter={}", urlencoding::encode(f)));
         }
         if let Some(o) = order {
-            params.push(format!("order={}", o.to_string()));
+            params.push(format!("order={}", urlencoding::encode(o.to_string())));
         }
         if let Some(l) = limit {
-            params.push(format!("limit={}&", l));
+            params.push(format!("limit={}", l));
         }
         if let Some(c) = cursor {
             params.push(format!("cursor={}", urlencoding::encode(c)));
@@ -96,10 +96,30 @@ impl<'a> LivehuntClient<'a> {
         self.client.delete(&url).await
     }
 
-    pub async fn delete_all_rulesets(&self, _username: &str) -> Result<OperationResponse> {
-        Err(crate::Error::unknown(
-            "delete_all_rulesets requires x-confirm-delete header support",
-        ))
+    /// Delete every ruleset you own and leave the ones shared with you.
+    ///
+    /// This can't be undone. VirusTotal asks for your own username as the
+    /// confirmation. The work runs in the background: follow the returned `id` with
+    /// [`Client::operations`](crate::Client::operations).
+    pub async fn delete_all_rulesets(&self, username: &str) -> Result<OperationResponse> {
+        if username.trim().is_empty() {
+            return Err(crate::Error::bad_request(
+                "Deleting all rulesets needs your username as confirmation",
+            ));
+        }
+        let operation: crate::operations::Operation = self
+            .client
+            .delete_object_with_header(
+                "intelligence/hunting_rulesets",
+                "x-confirm-delete",
+                username,
+            )
+            .await?;
+        Ok(OperationResponse {
+            id: Some(operation.object.id),
+            status: operation.object.attributes.status,
+            error: None,
+        })
     }
 
     pub async fn check_editor_permission(
@@ -150,6 +170,27 @@ impl<'a> LivehuntClient<'a> {
             urlencoding::encode(ruleset_id)
         );
         self.client.post_no_content(&url, request).await
+    }
+
+    /// Get the objects related to a ruleset, such as `owner` or `editors`.
+    pub async fn get_relationship<T>(
+        &self,
+        ruleset_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<T>>
+    where
+        T: serde::de::DeserializeOwned,
+    {
+        let endpoint = crate::url_utils::EndpointBuilder::new()
+            .raw_segment("intelligence/hunting_rulesets")
+            .segment(ruleset_id)
+            .segment(relationship)
+            .query_opt("limit", limit)
+            .query_opt("cursor", cursor)
+            .build();
+        self.client.get(&endpoint).await
     }
 
     pub async fn get_relationship_descriptors<T>(

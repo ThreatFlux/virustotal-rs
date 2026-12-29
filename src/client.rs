@@ -261,6 +261,39 @@ impl Client {
         header_name: &str,
         header_value: &str,
     ) -> Result<()> {
+        let response = self
+            .send_delete_with_header(endpoint, header_name, header_value)
+            .await?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            self.handle_error_response(response).await
+        }
+    }
+
+    /// Delete with an extra header and read the object that the API answers with.
+    pub(crate) async fn delete_object_with_header<T>(
+        &self,
+        endpoint: &str,
+        header_name: &str,
+        header_value: &str,
+    ) -> Result<T>
+    where
+        T: DeserializeOwned,
+    {
+        let response = self
+            .send_delete_with_header(endpoint, header_name, header_value)
+            .await?;
+        let reply = self.parse_response(response).await?;
+        Ok(serde_json::from_value(unwrap_object(reply))?)
+    }
+
+    async fn send_delete_with_header(
+        &self,
+        endpoint: &str,
+        header_name: &str,
+        header_value: &str,
+    ) -> Result<Response> {
         if matches!(
             header_name.to_ascii_lowercase().as_str(),
             "x-apikey" | "authorization" | "host" | "content-length"
@@ -283,13 +316,7 @@ impl Client {
             .header("Accept", "application/json")
             .header(header_name, header_value);
 
-        let response = request.send().await.map_err(Error::Http)?;
-
-        if response.status().is_success() {
-            Ok(())
-        } else {
-            self.handle_error_response(response).await
-        }
+        request.send().await.map_err(Error::Http)
     }
 
     pub async fn patch<B, T>(&self, endpoint: &str, body: &B) -> Result<T>

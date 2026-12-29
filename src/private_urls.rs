@@ -126,7 +126,7 @@ impl PrivateUrlsClient {
             params.push(format!("limit={}", limit));
         }
         if let Some(cursor) = cursor {
-            params.push(format!("cursor={}", cursor));
+            params.push(format!("cursor={}", urlencoding::encode(cursor)));
         }
 
         if !params.is_empty() {
@@ -145,8 +145,13 @@ impl PrivateUrlsClient {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> Result<Collection<HashMap<String, serde_json::Value>>> {
-        self.get_relationship(url_id, relationship, limit, cursor)
-            .await
+        self.get_relationship(
+            url_id,
+            &format!("relationships/{relationship}"),
+            limit,
+            cursor,
+        )
+        .await
     }
 
     /// Create an iterator for URL relationships

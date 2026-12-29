@@ -212,7 +212,7 @@ impl<'a> IocStreamClient<'a> {
         }
 
         if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
+            url.push_str(&format!("order={}&", urlencoding::encode(o.to_string())));
         }
 
         if let Some(l) = limit {
