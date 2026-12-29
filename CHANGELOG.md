@@ -11,13 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `groups().is_administrator()` returned `true` for every reply that parsed, so a user who is not an administrator passed the check. It now returns the boolean the API sends, `is_member()` does the same, and both return an error when the lookup fails.
 
-- The MCP server refuses HTTP requests from web pages on other sites, which stops DNS rebinding against a local server. Its JWT and OAuth routes no longer allow every origin. Set `MCP_ALLOWED_ORIGINS` or `ServerConfig::allow_origin()` for a site that needs access.
+- The MCP server refuses HTTP requests from web pages on other sites, which stops DNS rebinding against a local server. Its JWT and OAuth routes no longer allow every origin. Set `MCP_ALLOWED_ORIGINS` or `ServerConfig::allow_origin()` for a site that needs to use them.
 
 ### Fixed
 
 - The MCP server writes nothing before the first request on stdio, never answers a notification, reports its real version, and looks URLs up by the right id.
 - `CreateGraphRequest::with_visibility(GraphVisibility::Private)` now sends `private: true`, the attribute the API reads. Before, it sent only an undocumented `visibility`, so check the visibility of graphs created with earlier versions.
 - Graph sharing uses the documented `relationships/editors` and `relationships/viewers` paths, and removing access sends one request per user.
+- A vote, a graph update, and other writes no longer fail after they went through because the reply has no link or id.
+- GTI calls that return JSON stop at the client's timeout.
 - Ascending sorts and cursors are encoded in every list call, and `collections().list()` works with only a limit or cursor.
 - `livehunt().delete_all_rulesets()` works. It confirms with your username and returns the background operation.
 - `private_urls().get_relationship_descriptors()` asks for descriptors instead of full objects.
@@ -30,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MCP `2026-07-28`: per-request metadata, `server/discover`, and header checks over HTTP. Clients of `2025-11-25`, `2025-06-18`, and `2024-11-05` still connect with `initialize`, and `ping` works.
 - `graphs()`: nodes, links, and `private` on create and update, `grant_graph_access()`, `revoke_graph_access()`, `check_graph_access()` for users and groups, and `get_graph_owner()`.
+- `private_files()` and `private_urls()`: `grant_access()` and `revoke_access()`, and objects related to a private analysis or behavior report.
+- `saved_searches()`: list, create, change, delete, and share saved Intelligence searches.
+- `ports()`: ports, services, scan history, and products found on a host. `resolutions()` and `submissions()` read those objects by id.
+- `ClientBuilder::tool()` and `Client::with_tool()` name your integration on every request, which GTI needs before it adds a verdict. File, URL, domain, and IP address reports have a typed `gti_assessment`, and files have `crowdsourced_ai_results`.
+- `code_insight()`: an AI explanation of disassembled or decompiled code.
+- `users()` and `groups()`: API usage. `users().get_overall_quotas()`, and for group administrators quota consumers, member roles and limits, service accounts, and the activity log.
+- `gti` feature: threat profiles, reports, vulnerabilities, MITRE ATT&CK trees, subscriptions, and `summarize()` for up to 1,000 indicators.
 - `operations().get()` for background jobs, and `livehunt().get_relationship()`.
 
 ### Deprecated

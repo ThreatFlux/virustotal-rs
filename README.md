@@ -172,7 +172,7 @@ SERVER_MODE=stdio VIRUSTOTAL_API_KEY="your-api-key" \
 
 Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer.
 
-The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it answers web pages on the same machine only. List other sites in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`.
+The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a page use a server built with `mcp-jwt` or `mcp-oauth`, list its site in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`.
 
 ## Documentation
 
@@ -217,8 +217,9 @@ Built and maintained by [ThreatFlux](https://github.com/ThreatFlux)
 
 ### Google Threat Intelligence
 
-Enable the `gti` feature for licensed read-only collection search, batch downloads
-and streaming hourly IOC deltas. Supply an integration name and version. See the
+Enable the `gti` feature for licensed collection search, batch downloads,
+streaming hourly IOC deltas, threat profiles, reports, vulnerabilities, and bulk
+indicator summaries. Supply an integration name and version. See the
 [Google TIP integration guide](https://gtidocs.virustotal.com/docs/tip-integration-guide).
 
 ```rust,no_run
@@ -236,6 +237,14 @@ for report in reports.data {
 # Ok(())
 # }
 ```
+
+`gti.threat_profiles()`, `gti.reports()`, and `gti.vulnerabilities()` cover those
+resources, and `gti.mitre_tree(id)` and `gti.subscribe(id, preferences)` work for any
+threat. `gti.summarize(&iocs)` looks up as many as 1,000 indicators at once. VirusTotal
+adds the indicators you send to its dataset, where the community can see them.
+
+To get GTI's verdict (`gti_assessment`) on ordinary file, URL, domain, and IP address
+reports, name your tool with `ClientBuilder::tool("ExampleTIP/1.0")`.
 
 Follow each page's `meta.cursor` until absent. For hourly packages use
 `gti.deltas(utc_hour, kind)` and read `next_indicator()` through clean EOF.

@@ -38,7 +38,7 @@ lists each change that can stop code written for 0.6 from compiling.
 | `CrowdsourcedId.rule_name` | `rule_msg`, with `rule_id` and `rule_source` |
 | `AlertContext.ip` | `src_ip`, `src_port`, `dest_ip`, `dest_port`, `protocol` |
 | `EcKey.key_size`, `pub_x`, `pub_y` | `oid` and `public_key` |
-| `pid`, `process_name`, `time`, `size`, and traffic byte counts on the `file_behaviours` types | removed; the API doesn't send them |
+| `pid`, `process_name`, `time`, `size`, traffic byte counts, `ProcessTreeNode.parent_process_id`, `RegistryOperation.data`, `HttpConversation.user_agent`, and `MitreAttackTechnique.name` on the `file_behaviours` types | removed; the API doesn't send them |
 
 ## Removed types
 
@@ -57,7 +57,19 @@ different shape in their place.
 
 Response structs gained fields for data that was dropped before. Code that builds
 one of them with a full struct literal, usually a test, must set the new fields or
-end with `..Default::default()` where the type has a default.
+end with `..Default::default()` where the type has a default. This includes
+`context_attributes` on `PrivateFile` and `PrivateUrl`, and `gti_assessment` on file,
+URL, domain, and IP address attributes.
 
-`JobStatus` and `ZipFileStatus` have an `Unknown` variant for statuses that
-VirusTotal adds later. Add an arm for it if you match without a wildcard.
+The same goes for two kinds of input:
+
+- `ServerConfig` has `allowed_origins`. An empty list keeps local pages only.
+- The attributes for creating and updating a graph have `private`, `nodes`, and
+  `links`. The `new()` functions and the `with_*` methods set them for you.
+
+These enums have new variants. Add an arm if you match one without a wildcard:
+
+| Enum | New variants |
+| --- | --- |
+| `AnalysisStatus`, `JobStatus`, `ZipFileStatus` | `Unknown`, for a status that VirusTotal adds later |
+| `GraphOrder` | `NodesCount`, `ViewsCount`, and `CommentsCount`, each with `Asc` and `Desc` |

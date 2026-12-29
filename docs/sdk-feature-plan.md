@@ -19,6 +19,25 @@ implementation plan, not certification of the entire endpoint catalog.
 | [Collection pagination](https://docs.virustotal.com/reference/collections) specifies opaque cursor query values. Existing iterators appended a second `?`, failed to encode cursors, could loop on repeated cursors, and stopped early on empty continuing pages. | Share encoded query construction and finite pagination state between core and enhanced iterators; expose positive bounds and return errors for cycles or exceeded bounds. | Keep existing iterator and `IteratorConfig` construction usable. Mock regressions cover query preservation, cursor injection, empty continuing pages, cycles, and limit errors. Root integrator owns this slice. |
 | [Authentication](https://docs.virustotal.com/reference/authentication) requires `x-apikey`. `ApiKey` derived Debug exposed the credential, and enhanced headers/user-agent options were stored without effect. | Redact credential Debug, mark authentication headers sensitive, and apply validated custom headers and user agents through the shared client's default headers while rejecting credential conflicts. | Extra headers/user agents become effective for shared JSON, form, multipart, raw, and DELETE requests. Retry configuration and custom limiters remain explicitly standalone. Existing custom-base-URL semantics remain. Transport/configuration mocks verify these changes. |
 
+## December 2026 audit
+
+Audit date: **2026-12-29**, against `main` at `a4aae74`, the VirusTotal API v3 and
+Google Threat Intelligence references, and the Model Context Protocol `2026-07-28`
+specification. No authenticated request was made: the new code was tested only
+against payloads shaped as the references show them.
+
+- **Corrected:** single-object replies, the group administrator check, private uploads
+  over 32 MB, report types, graph sharing, query encoding, and the MCP server.
+- **Added:** private-scan sharing, saved searches, ports and services, GTI verdicts,
+  Code Insight, usage and group administration, threat profiles, reports,
+  vulnerabilities, and bulk indicator summaries.
+- **Still out of scope:** the products listed under
+  [coverage boundaries](api-coverage.md#coverage-boundaries), and MCP resources,
+  prompts, and structured tool output.
+
+[Upgrading](upgrading.md) lists the source changes, and the
+[changelog](../CHANGELOG.md) every correction.
+
 ## Stable tooling evidence
 
 On the audit date, the official [Rust stable distribution manifest](https://static.rust-lang.org/dist/channel-rust-stable.toml) identifies Rust 1.99.0. Development, stable CI checks, and release builds now use it; the independent consumer MSRV check remains 1.97.1. Crate releases were verified against crates.io metadata, and action SHAs against their upstream release tags. Sixteen existing direct/development crates were upgraded, 96 locked package versions refreshed, and every remaining registry version was checked for yanks and prereleases.
@@ -52,8 +71,8 @@ an unrun check as passed.
 ## Deferred and partially verified surfaces
 
 - **VirusTotal Monitor:** no resource client exists. Official [item listing](https://docs.virustotal.com/reference/monitor-items-filter), [item retrieval](https://docs.virustotal.com/reference/monitor-items-stat), and [statistics](https://docs.virustotal.com/reference/monitor-statistics) prove a missing product surface. A later plan should establish Monitor entitlement, model file/folder differences, and implement a coherent lifecycle rather than guessed endpoints.
-- **Legacy response models:** nullable results in old analysis and URL verdict fields remain a compatibility limit. Use current analysis reports or raw/extensible search results. An intentional breaking model migration should cover all affected resources together. Only changed endpoints were independently compared with upstream payloads.
-- **Private large-file upload:** `PrivateFilesClient::upload_large_file` remains a placeholder that panics. It needs a separately verified private-upload wire contract; this refresh does not claim that method works.
+- **Legacy response models:** the December 2026 audit corrected these types. A null verdict reads as an empty string in the old analysis types; `AnalysisReport` keeps the difference.
+- **Private large-file upload:** implemented in December 2026 through the documented upload URL.
 - **Premium/private/admin catalog:** current resource clients exist but this audit does not establish complete method/schema coverage or live correctness for feeds, private scanning, hunting, graphs, and administration. Account-specific privileges and quotas still apply.
 - **Future and preview APIs:** no speculative endpoint or preview schema was added. Unknown analysis status and generic search payloads are retained, but do not imply endpoint support.
 - **Dormant CLI commands:** scanning, search, report, configuration, and indexing command modules are commented out in `src/cli/commands/mod.rs`; compiling their source files is not evidence that these command paths are available. This SDK refresh does not reactivate them.
