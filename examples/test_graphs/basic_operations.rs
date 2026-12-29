@@ -56,10 +56,7 @@ pub async fn create_test_graph(graph_client: &GraphClient<'_>) -> Option<String>
 
 pub fn build_create_request(graph_data: serde_json::Value) -> CreateGraphRequest {
     CreateGraphRequest::new("SDK Test Graph".to_string())
-        .with_description("Test graph created by Rust SDK".to_string())
-        .with_graph_type("malware_analysis".to_string())
         .with_visibility(GraphVisibility::Private)
-        .with_tags(vec!["test".to_string(), "rust_sdk".to_string()])
         .with_graph_data(graph_data)
 }
 
@@ -101,16 +98,14 @@ pub async fn update_graph(graph_client: &GraphClient<'_>, graph_id: &str) {
 pub fn build_update_request(graph_id: &str) -> virustotal_rs::UpdateGraphRequest {
     virustotal_rs::UpdateGraphRequest::new(graph_id.to_string())
         .with_name("Updated SDK Test Graph".to_string())
-        .with_description("Updated description for the test graph".to_string())
         .with_visibility(GraphVisibility::Public)
-        .with_tags(vec!["updated".to_string(), "public".to_string()])
 }
 
 pub async fn search_graphs(graph_client: &GraphClient<'_>) {
     print_step_header(7, "SEARCHING GRAPHS");
 
     match graph_client
-        .list_graphs(Some("tag:malware"), None, Some(5), None)
+        .list_graphs(Some("name:malware"), None, Some(5), None)
         .await
     {
         Ok(results) => {
@@ -169,7 +164,7 @@ pub async fn filter_graphs_by_owner(graph_client: &GraphClient<'_>) {
 
 pub async fn filter_graphs_by_tag(graph_client: &GraphClient<'_>) {
     match graph_client
-        .list_graphs(Some("tag:malware"), None, Some(5), None)
+        .list_graphs(Some("name:malware"), None, Some(5), None)
         .await
     {
         Ok(graphs) => {

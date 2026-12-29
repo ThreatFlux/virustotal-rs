@@ -1,5 +1,7 @@
 use virustotal_rs::graphs::{GraphOwner, GraphOwnerAttributes, GraphRelationshipDescriptor};
-use virustotal_rs::{ApiTier, ClientBuilder, CreateGraphRequest, GraphClient, GraphVisibility};
+use virustotal_rs::{
+    AccessRole, ApiTier, ClientBuilder, CreateGraphRequest, GraphClient, GraphVisibility,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -38,7 +40,6 @@ async fn setup_test_graph(graph_client: &GraphClient<'_>) -> Option<String> {
     println!("--------------------------");
 
     let create_request = CreateGraphRequest::new("Permission Test Graph".to_string())
-        .with_description("Graph for testing permission management".to_string())
         .with_visibility(GraphVisibility::Private);
 
     match graph_client.create_graph(&create_request).await {
@@ -96,14 +97,11 @@ async fn check_single_edit_permission(
     graph_id: &str,
     user_id: &str,
 ) {
-    // Note: Permission checking is not directly available in the current API
-    // We can check if the user is in the editors list instead
     match graph_client
-        .get_graph_relationship_descriptors(graph_id, "editors", Some(50), None)
+        .check_graph_access(graph_id, AccessRole::Editor, user_id)
         .await
     {
-        Ok(editors) => {
-            let has_access = editors.data.iter().any(|editor| editor.id == user_id);
+        Ok(has_access) => {
             println!(
                 "User '{}': {} edit access",
                 user_id,
@@ -275,14 +273,11 @@ async fn check_single_view_permission(
     graph_id: &str,
     user_id: &str,
 ) {
-    // Note: Permission checking is not directly available in the current API
-    // We can check if the user is in the viewers list instead
     match graph_client
-        .get_graph_relationship_descriptors(graph_id, "viewers", Some(50), None)
+        .check_graph_access(graph_id, AccessRole::Viewer, user_id)
         .await
     {
-        Ok(viewers) => {
-            let has_access = viewers.data.iter().any(|viewer| viewer.id == user_id);
+        Ok(has_access) => {
             println!(
                 "User '{}': {} view access",
                 user_id,

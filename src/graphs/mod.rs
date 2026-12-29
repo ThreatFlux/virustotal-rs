@@ -49,6 +49,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_create_graph_request() {
         let request = CreateGraphRequest::new("My Graph".to_string())
             .with_description("Graph description".to_string())
@@ -65,6 +66,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_update_graph_request() {
         let request = UpdateGraphRequest::new("graph_123".to_string())
             .with_name("Updated Graph".to_string())

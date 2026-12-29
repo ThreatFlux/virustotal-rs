@@ -1,7 +1,9 @@
 use super::types::*;
 use crate::comments::Comment;
 use crate::objects::{Collection, CollectionIterator};
+use crate::sharing::{self, AccessRole};
 use crate::{Client, Result};
+use serde_json::{Value, json};
 
 /// Client for Graph operations
 pub struct GraphClient<'a> {
@@ -59,9 +61,9 @@ impl<'a> GraphClient<'a> {
     /// List graphs
     ///
     /// Accepted filters:
-    /// - owner:`<username>`
-    /// - tag:`<tag>`
-    /// - visibility:public|private
+    /// - owner:`<username>`, group:`<group>`, visible_to_user:`<username>`
+    /// - name:`<text>`, private:true|false
+    /// - file, domain, ip_address or url: graphs that contain the entity
     pub async fn list_graphs(
         &self,
         filter: Option<&str>,
@@ -92,8 +94,13 @@ impl<'a> GraphClient<'a> {
     }
 
     /// Create a new graph
+    ///
+    /// The API calls the name `graph_data.description` and the visibility `private`,
+    /// so both are sent that way.
     pub async fn create_graph(&self, request: &CreateGraphRequest) -> Result<Graph> {
-        self.client.post_object("graphs", request).await
+        self.client
+            .post_object("graphs", &documented_body(request)?)
+            .await
     }
 
     /// Update a graph
@@ -103,7 +110,9 @@ impl<'a> GraphClient<'a> {
         request: &UpdateGraphRequest,
     ) -> Result<Graph> {
         let url = format!("graphs/{}", urlencoding::encode(graph_id));
-        self.client.patch_object(&url, request).await
+        self.client
+            .patch_object(&url, &documented_body(request)?)
+            .await
     }
 
     /// Delete a graph
@@ -146,7 +155,7 @@ impl<'a> GraphClient<'a> {
     /// Get related objects for a graph
     ///
     /// Supported relationships:
-    /// - owner: Returns the user who owns the graph
+    /// - owner: one user, which this method can't read. Use [`Self::get_graph_owner`]
     /// - editors: Returns users who can edit the graph
     /// - viewers: Returns users who can view the graph
     /// - group: Returns the group the graph belongs to
@@ -193,44 +202,123 @@ impl<'a> GraphClient<'a> {
         CollectionIterator::new(self.client, url)
     }
 
-    /// Helper to create permission request  
-    fn create_permission_request(user_ids: &[String]) -> GrantPermissionRequest {
-        GrantPermissionRequest {
-            data: user_ids
-                .iter()
-                .map(|id| PermissionDescriptor {
-                    object_type: "user".to_string(),
-                    id: id.clone(),
-                })
-                .collect(),
+    /// Get the user who owns a graph
+    pub async fn get_graph_owner(&self, graph_id: &str) -> Result<GraphOwner> {
+        let url = format!("graphs/{}/owner", urlencoding::encode(graph_id));
+        self.client.get_object(&url).await
+    }
+
+    fn access_list(graph_id: &str, role: AccessRole) -> String {
+        format!(
+            "graphs/{}/relationships/{}",
+            urlencoding::encode(graph_id),
+            role.relationship()
+        )
+    }
+
+    fn access_entry(graph_id: &str, role: AccessRole, user_or_group_id: &str) -> String {
+        format!(
+            "{}/{}",
+            Self::access_list(graph_id, role),
+            urlencoding::encode(user_or_group_id)
+        )
+    }
+
+    /// Let users or groups view or edit a graph
+    pub async fn grant_graph_access(
+        &self,
+        graph_id: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::grant(self.client, &Self::access_list(graph_id, role), who).await
+    }
+
+    /// Take a user's or group's access to a graph away
+    pub async fn revoke_graph_access(
+        &self,
+        graph_id: &str,
+        role: AccessRole,
+        user_or_group_id: &str,
+    ) -> Result<()> {
+        self.client
+            .delete(&Self::access_entry(graph_id, role, user_or_group_id))
+            .await
+    }
+
+    /// Check whether a graph is shared with a user or group in this role
+    pub async fn check_graph_access(
+        &self,
+        graph_id: &str,
+        role: AccessRole,
+        user_or_group_id: &str,
+    ) -> Result<bool> {
+        let url = Self::access_entry(graph_id, role, user_or_group_id);
+        let reply: GraphPermissionCheckResponse = self.client.get(&url).await?;
+        Ok(reply.data)
+    }
+
+    async fn grant_users(&self, graph_id: &str, role: AccessRole, ids: &[String]) -> Result<()> {
+        let users: Vec<_> = ids
+            .iter()
+            .cloned()
+            .map(PermissionDescriptor::user)
+            .collect();
+        self.grant_graph_access(graph_id, role, &users).await
+    }
+
+    /// The API takes one user or group per request.
+    async fn revoke_each(&self, graph_id: &str, role: AccessRole, ids: &[String]) -> Result<()> {
+        for id in ids {
+            self.revoke_graph_access(graph_id, role, id).await?;
+        }
+        Ok(())
+    }
+
+    /// Add users as editors of a graph. For groups, use [`Self::grant_graph_access`].
+    pub async fn add_graph_editors(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
+        self.grant_users(graph_id, AccessRole::Editor, user_ids)
+            .await
+    }
+
+    /// Remove editors from a graph, one request each. Stops at the first failure.
+    pub async fn remove_graph_editors(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
+        self.revoke_each(graph_id, AccessRole::Editor, user_ids)
+            .await
+    }
+
+    /// Add users as viewers of a graph. For groups, use [`Self::grant_graph_access`].
+    pub async fn add_graph_viewers(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
+        self.grant_users(graph_id, AccessRole::Viewer, user_ids)
+            .await
+    }
+
+    /// Remove viewers from a graph, one request each. Stops at the first failure.
+    pub async fn remove_graph_viewers(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
+        self.revoke_each(graph_id, AccessRole::Viewer, user_ids)
+            .await
+    }
+}
+
+/// Move the name and visibility to where the graphs API reads them.
+fn documented_body(request: &impl serde::Serialize) -> Result<Value> {
+    let mut body = serde_json::to_value(request)?;
+    let Some(attributes) = body
+        .pointer_mut("/data/attributes")
+        .and_then(Value::as_object_mut)
+    else {
+        return Ok(body);
+    };
+    if let Some(name) = attributes.remove("name") {
+        let graph_data = attributes.entry("graph_data").or_insert_with(|| json!({}));
+        if let Some(graph_data) = graph_data.as_object_mut() {
+            graph_data.entry("description").or_insert(name);
         }
     }
-
-    /// Add editors to a graph
-    pub async fn add_graph_editors(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
-        let url = format!("graphs/{}/editors", urlencoding::encode(graph_id));
-        let request = Self::create_permission_request(user_ids);
-        self.client.post(&url, &request).await
+    if let Some(visibility) = attributes.remove("visibility") {
+        attributes
+            .entry("private")
+            .or_insert(Value::Bool(visibility == "private"));
     }
-
-    /// Remove editors from a graph
-    pub async fn remove_graph_editors(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
-        let url = format!("graphs/{}/editors", urlencoding::encode(graph_id));
-        let request = Self::create_permission_request(user_ids);
-        self.client.delete_with_body(&url, &request).await
-    }
-
-    /// Add viewers to a graph
-    pub async fn add_graph_viewers(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
-        let url = format!("graphs/{}/viewers", urlencoding::encode(graph_id));
-        let request = Self::create_permission_request(user_ids);
-        self.client.post(&url, &request).await
-    }
-
-    /// Remove viewers from a graph
-    pub async fn remove_graph_viewers(&self, graph_id: &str, user_ids: &[String]) -> Result<()> {
-        let url = format!("graphs/{}/viewers", urlencoding::encode(graph_id));
-        let request = Self::create_permission_request(user_ids);
-        self.client.delete_with_body(&url, &request).await
-    }
+    Ok(body)
 }

@@ -13,10 +13,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CreateGraphRequest::with_visibility(GraphVisibility::Private)` now sends `private: true`, the attribute the API reads. Before, it sent only an undocumented `visibility`, so check the visibility of graphs created with earlier versions.
+- Graph sharing uses the documented `relationships/editors` and `relationships/viewers` paths, and removing access sends one request per user.
+- Ascending sorts and cursors are encoded in every list call, and `collections().list()` works with only a limit or cursor.
+- `livehunt().delete_all_rulesets()` works. It confirms with your username and returns the background operation.
+- `private_urls().get_relationship_descriptors()` asks for descriptors instead of full objects.
 - Single-object replies are read from their `data` envelope in graphs, collections, Livehunt, Retrohunt, ZIP files, the IoC stream, crowdsourced YARA rules, threat actors, references, groups, URLs, and private files. These calls failed to parse real replies before.
 - Private uploads over 32 MB no longer panic. `upload_file()` and `upload_large_file()` request an upload URL and stream to it, and a password for a protected archive is sent with it.
 - Report types decode the documented payloads: domain DNS records, URL redirects and trackers, private URL fields, Sigma summaries, sandbox verdicts, IDS alerts, popular threat categories, Retrohunt progress and dates, and sandbox behavior.
 - Waiting for a Retrohunt job or ZIP file no longer loops without a pause on a zero interval or an unknown status.
+
+### Added
+
+- `graphs()`: nodes, links, and `private` on create and update, `grant_graph_access()`, `revoke_graph_access()`, `check_graph_access()` for users and groups, and `get_graph_owner()`.
+- `operations().get()` for background jobs, and `livehunt().get_relationship()`.
+
+### Deprecated
+
+- `threat_actors()`: VirusTotal replaced it with collections. Use `collections()` with the filter `collection_type:threat-actor`.
+- `livehunt()` notification lists: use `ioc_stream()`.
+- Graph request `with_description()`, `with_graph_type()`, and `with_tags()`: the graphs API has no such attributes.
 
 ### Changed
 

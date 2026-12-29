@@ -32,9 +32,33 @@ pub struct GraphAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub creation_date: Option<i64>,
 
-    /// Last modification date (UTC timestamp)
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Last modification date (UTC timestamp), `last_modified_date` in the API
+    #[serde(
+        rename = "last_modified_date",
+        alias = "modification_date",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub modification_date: Option<i64>,
+
+    /// Whether only the owner and the people it is shared with can see the graph
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
+
+    /// Number of comments
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comments_count: Option<u64>,
+
+    /// Number of times the graph was opened
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub views_count: Option<u64>,
+
+    /// Entities in the graph
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<GraphNode>>,
+
+    /// Connections between the entities
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<GraphLink>>,
 
     /// Number of nodes
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,7 +76,7 @@ pub struct GraphAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
 
-    /// Graph data/content
+    /// Title (`description`) and format version of the graph
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_data: Option<serde_json::Value>,
 
@@ -97,9 +121,58 @@ pub struct CreateGraphAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
 
-    /// Graph data/content (optional)
+    /// Title (`description`) and format version. The client fills `description` in
+    /// from `name` when it is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_data: Option<serde_json::Value>,
+
+    /// Whether only you and the people you share it with can see the graph
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
+
+    /// Entities in the graph
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<GraphNode>>,
+
+    /// Connections between the entities
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<GraphLink>>,
+}
+
+/// An entity in a graph, or the hub that joins a group of related entities.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GraphNode {
+    /// `file`, `url`, `domain`, `ip_address`, `relationship`, and so on
+    #[serde(rename = "type")]
+    pub node_type: String,
+    /// Identifier of the entity, such as a hash or a domain
+    pub entity_id: String,
+    /// Position in the node list
+    #[serde(default)]
+    pub index: i64,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    /// Fixed horizontal position
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fx: Option<f64>,
+    /// Fixed vertical position
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fy: Option<f64>,
+    /// Label
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entity_attributes: Option<serde_json::Value>,
+}
+
+/// A connection between two nodes, by their `entity_id`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GraphLink {
+    pub connection_type: String,
+    pub source: String,
+    pub target: String,
 }
 
 /// Request to update a Graph
@@ -137,6 +210,18 @@ pub struct UpdateGraphAttributes {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_data: Option<serde_json::Value>,
+
+    /// Whether only you and the people you share it with can see the graph
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
+
+    /// Entities in the graph, replacing the current ones
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<GraphNode>>,
+
+    /// Connections between the entities, replacing the current ones
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<GraphLink>>,
 }
 
 /// Request to add a comment to a graph
@@ -247,6 +332,12 @@ pub enum GraphOrder {
     ModificationDateDesc,
     NodesCountAsc,
     NodesCountDesc,
+    OwnerAsc,
+    OwnerDesc,
+    ViewsCountAsc,
+    ViewsCountDesc,
+    CommentsCountAsc,
+    CommentsCountDesc,
 }
 
 impl_enum_to_string! {
@@ -255,9 +346,15 @@ impl_enum_to_string! {
         NameDesc => "name-",
         CreationDateAsc => "creation_date+",
         CreationDateDesc => "creation_date-",
-        ModificationDateAsc => "modification_date+",
-        ModificationDateDesc => "modification_date-",
+        ModificationDateAsc => "last_modified_date+",
+        ModificationDateDesc => "last_modified_date-",
         NodesCountAsc => "nodes_count+",
         NodesCountDesc => "nodes_count-",
+        OwnerAsc => "owner+",
+        OwnerDesc => "owner-",
+        ViewsCountAsc => "views_count+",
+        ViewsCountDesc => "views_count-",
+        CommentsCountAsc => "comments_count+",
+        CommentsCountDesc => "comments_count-",
     }
 }
