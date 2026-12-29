@@ -172,7 +172,7 @@ SERVER_MODE=stdio VIRUSTOTAL_API_KEY="your-api-key" \
 
 Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer.
 
-The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a page use a server built with `mcp-jwt` or `mcp-oauth`, list its site in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`.
+The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a site's pages use the server, list it in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`. Without `mcp-jwt` or `mcp-oauth` there is no sign-in, so every page on a listed site can then use your API key.
 
 ## Documentation
 

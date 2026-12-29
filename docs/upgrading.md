@@ -63,7 +63,14 @@ URL, domain, and IP address attributes.
 
 The same goes for two kinds of input:
 
-- `ServerConfig` has `allowed_origins`. An empty list keeps local pages only.
+- `ServerConfig` has `allowed_origins`, the sites whose pages may use the HTTP server.
+  Add `allowed_origins: Vec::new()` to a full literal, or start from the default:
+
+  ```rust,ignore
+  let config = ServerConfig { api_key, ..ServerConfig::default() };
+  let config = ServerConfig::new().allow_origin("https://app.example.com");
+  ```
+
 - The attributes for creating and updating a graph have `private`, `nodes`, and
   `links`. The `new()` functions and the `with_*` methods set them for you.
 

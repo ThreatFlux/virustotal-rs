@@ -25,7 +25,7 @@ Environment helpers and binaries use these variables:
 | `ClientUtils::from_common_env()` | First present: `VIRUSTOTAL_API_KEY`, `VT_API_KEY`, `VTI_API_KEY` |
 | `ClientUtils::from_private_env()` | First present: `VT_PRIVATE_API_KEY`, `VIRUSTOTAL_PRIVATE_API_KEY` |
 | `vt-cli` | `--api-key`, then `VTI_API_KEY` |
-| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` and `MCP_ALLOWED_ORIGINS` (comma-separated web origins that may use a server with JWT or OAuth, besides local pages) |
+| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` and `MCP_ALLOWED_ORIGINS` (comma-separated web origins whose pages may use the HTTP server) |
 
 Use `VIRUSTOTAL_API_KEY` for new library integrations. The additional names exist for compatibility with existing applications and examples.
 
@@ -52,7 +52,9 @@ The retry and limiter compatibility setters remain callable, but `retry_config`,
 
 ## Base URL and timeout
 
-The default timeout covers each HTTP request and is 30 seconds. Both builders accept a `Duration` override. It includes the time to send an upload, so raise it before you upload large files.
+The default timeout covers each HTTP request and is 30 seconds. Both builders accept a `Duration` override. It includes the time to send an upload. Without an override, a file over 32 MB gets 15 minutes instead.
+
+Uploads go only to the configured service or to VirusTotal over HTTPS. A redirect or an upload address that points anywhere else is refused before anything is sent. HTTP errors leave out the address, because it can hold a password or a signature.
 
 The base URL is joined with relative endpoint paths. A custom URL should therefore:
 
