@@ -181,4 +181,40 @@ impl<'a> PrivateFilesClient<'a> {
         );
         self.client.get_bytes(&url).await
     }
+
+    /// Get the objects related to a private behavior report.
+    pub async fn get_behavior_relationship<T: serde::de::DeserializeOwned>(
+        &self,
+        sandbox_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<T>> {
+        let base = format!(
+            "private/file_behaviours/{}/{}",
+            urlencoding::encode(sandbox_id),
+            urlencoding::encode(relationship)
+        );
+        self.client
+            .get(&Self::build_paginated_url(&base, limit, cursor))
+            .await
+    }
+
+    /// Get only the ids of the objects related to a private behavior report.
+    pub async fn get_behavior_relationship_descriptors(
+        &self,
+        sandbox_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<crate::objects::ObjectDescriptor>> {
+        let base = format!(
+            "private/file_behaviours/{}/relationships/{}",
+            urlencoding::encode(sandbox_id),
+            urlencoding::encode(relationship)
+        );
+        self.client
+            .get(&Self::build_paginated_url(&base, limit, cursor))
+            .await
+    }
 }

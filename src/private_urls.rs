@@ -1,6 +1,8 @@
 use crate::client::Client;
 use crate::error::Result;
+use crate::graphs::PermissionDescriptor;
 use crate::objects::{Collection, CollectionIterator, Object};
+use crate::sharing::{self, AccessContext, AccessRole};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::HashMap;
 
@@ -135,6 +137,36 @@ impl PrivateUrlsClient {
         }
 
         self.client.get(&endpoint).await
+    }
+
+    fn access_list(url_id: &str, role: AccessRole) -> String {
+        format!(
+            "private/urls/{}/relationships/{}",
+            urlencoding::encode(url_id),
+            role.relationship()
+        )
+    }
+
+    /// Let members of your group, or the whole group, see or edit a private URL.
+    ///
+    /// Someone who already has the other role moves to this one.
+    pub async fn grant_access(
+        &self,
+        url_id: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::grant(&self.client, &Self::access_list(url_id, role), who).await
+    }
+
+    /// Take access to a private URL away.
+    pub async fn revoke_access(
+        &self,
+        url_id: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::revoke(&self.client, &Self::access_list(url_id, role), who).await
     }
 
     /// Get relationship descriptors (IDs only)
@@ -304,6 +336,9 @@ pub struct PrivateUrlResponse {
 pub struct PrivateUrl {
     #[serde(flatten)]
     pub object: Object<PrivateUrlAttributes>,
+    /// How you can use the URL's report
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_attributes: Option<AccessContext>,
 }
 
 /// Private URL attributes

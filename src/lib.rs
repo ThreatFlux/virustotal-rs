@@ -69,6 +69,7 @@ pub mod private_urls;
 pub mod rate_limit;
 pub mod references;
 pub mod retrohunt;
+pub mod saved_searches;
 pub mod search;
 pub mod sharing;
 pub mod sigma_rules;
@@ -179,6 +180,7 @@ pub use retrohunt::{
     Corpus, CreateRetrohuntJobRequest, JobStatus, MatchingFileContext, RetrohuntClient,
     RetrohuntJob, RetrohuntMatchingFile, TimeRange,
 };
+pub use saved_searches::{NewSavedSearch, SavedSearch, SavedSearchUpdate, SavedSearchesClient};
 pub use search::{
     FileSearchResult, SearchClient, SearchObject, SearchOrder, SearchPage, SearchResult,
     SnippetResponse,

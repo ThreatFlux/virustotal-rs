@@ -166,6 +166,7 @@ mod unit_tests {
     #[test]
     fn test_private_file_serialization() {
         let file = PrivateFile {
+            context_attributes: None,
             object: Object {
                 id: "test_hash".to_string(),
                 object_type: "file".to_string(),
