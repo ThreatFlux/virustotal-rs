@@ -8,7 +8,7 @@ use crate::mcp::McpResult;
 use std::sync::Arc;
 use url::{Host, Url};
 
-/// Pages on this machine, and any origins that the operator listed.
+/// Pages on `localhost` or a loopback address, and any origins that the operator listed.
 #[derive(Clone, Debug, Default)]
 pub(super) struct AllowedOrigins(Arc<[String]>);
 
@@ -34,7 +34,7 @@ impl AllowedOrigins {
         parse(origin).is_some_and(|url| self.0.contains(&url.origin().ascii_serialization()))
     }
 
-    /// Whether the operator listed this origin or it is on this machine.
+    /// Whether the operator listed this origin or it is `localhost` or a loopback address.
     pub(super) fn allows(&self, origin: &[u8]) -> bool {
         let Some(url) = parse(origin) else {
             return false;

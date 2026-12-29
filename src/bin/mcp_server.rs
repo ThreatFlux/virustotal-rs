@@ -18,7 +18,9 @@
 //! - `SERVER_MODE`: "http" (default) or "stdio"
 //! - `HTTP_ADDR`: HTTP server address (default: "127.0.0.1:8080")
 //! - `MCP_ALLOWED_ORIGINS`: Comma-separated web origins that may use the HTTP server.
-//!   With a sign-in, pages on this machine may too. Without one, list them as well.
+//!   With a sign-in, pages on `localhost`, `127.0.0.0/8`, and `[::1]` may too. A page on
+//!   a LAN address must be listed, also when this machine serves it. Without a sign-in,
+//!   list every origin, `localhost` included.
 //! - `VIRUSTOTAL_API_TIER`: "Public" (default) or "Premium"
 //! - `LOG_LEVEL`: Log level (default: "info")
 //!

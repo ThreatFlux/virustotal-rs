@@ -54,7 +54,7 @@ pub async fn run_http_server_with_oauth(
 
 /// HTTP MCP server with both JWT and OAuth support
 ///
-/// Web pages on this machine and in `allowed_origins` may send requests.
+/// Web pages on `localhost` or a loopback address, and those in `allowed_origins` may send requests.
 pub(super) async fn run_http_server_with_auth(
     client: Client,
     addr: SocketAddr,
@@ -194,7 +194,7 @@ fn configure_jwt_routes(server: VtMcpServer, jwt_manager: JwtManager) -> axum::R
 #[cfg(feature = "axum")]
 /// Construct the explicitly unauthenticated MCP router.
 fn plain_router(server: VtMcpServer, origins: AllowedOrigins) -> axum::Router {
-    // Without a sign-in, a page on this machine isn't enough: only listed sites may read
+    // Without a sign-in, a page on `localhost` isn't enough: only listed sites may read
     // replies.
     let listed = origins.clone();
     let app = configure_plain_routes(server).layer(cors(move |origin| listed.lists(origin)));

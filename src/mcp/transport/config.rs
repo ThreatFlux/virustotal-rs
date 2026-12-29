@@ -16,8 +16,10 @@ pub struct ServerConfig {
     /// Server address for HTTP mode (optional)
     pub http_addr: Option<SocketAddr>,
     /// Web pages that may use the HTTP server, such as `https://app.example.com`.
-    /// With a sign-in, pages on this machine may too. Without one, list them as well,
-    /// such as `http://localhost:6274`.
+    /// With a sign-in, pages on `localhost` and the loopback addresses `127.0.0.0/8` and
+    /// `[::1]` may too. A page on a LAN address must be listed, also when this machine
+    /// serves it. Without a sign-in, list every origin whose pages may read replies,
+    /// `http://localhost:6274` included.
     pub allowed_origins: Vec<String>,
     /// Enable debug logging
     pub debug: bool,
