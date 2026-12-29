@@ -35,6 +35,48 @@ impl<T> OneOrMany<T> {
     }
 }
 
+/// Google Threat Intelligence's verdict on a file, URL, domain, or IP address.
+///
+/// It comes only with a GTI licence, and only when the client names a tool. See
+/// [`Client::with_tool`](crate::Client::with_tool).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GtiAssessment {
+    /// Such as `VERDICT_MALICIOUS` or `VERDICT_BENIGN`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<GtiValue<String>>,
+    /// Such as `SEVERITY_NONE` or `SEVERITY_HIGH`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub severity: Option<GtiValue<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threat_score: Option<GtiValue<f64>>,
+    /// The reasons in plain language
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(flatten)]
+    pub additional_attributes: HashMap<String, serde_json::Value>,
+}
+
+/// A value of a [`GtiAssessment`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GtiValue<T> {
+    #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+    pub value: Option<T>,
+}
+
+impl GtiAssessment {
+    pub fn verdict(&self) -> Option<&str> {
+        self.verdict.as_ref()?.value.as_deref()
+    }
+
+    pub fn severity(&self) -> Option<&str> {
+        self.severity.as_ref()?.value.as_deref()
+    }
+
+    pub fn threat_score(&self) -> Option<f64> {
+        self.threat_score.as_ref()?.value
+    }
+}
+
 // Common base attributes that appear in multiple resource types
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BaseAttributes {

@@ -48,21 +48,21 @@ impl Client {
         })
     }
 
-    /// Build a read-only GTI client with an integration identifier such as "MyTIP/1.0".
+    /// Name your integration on every request, as a name and version such as "MyTIP/1.0".
+    ///
+    /// Google Threat Intelligence adds its verdict (`gti_assessment`) to file, URL,
+    /// domain, and IP address reports only for requests that name a tool.
+    pub fn with_tool(mut self, tool: &str) -> Result<Self> {
+        self.headers.insert("x-tool", tool_header(tool)?);
+        self.rebuild_http_client()?;
+        Ok(self)
+    }
+
+    /// Build a GTI client with an integration identifier such as "MyTIP/1.0".
     #[cfg(feature = "gti")]
     pub fn gti(&self, tool: &str) -> Result<crate::gti::GtiClient> {
-        if !tool
-            .split_once('/')
-            .is_some_and(|(name, version)| !name.trim().is_empty() && !version.trim().is_empty())
-        {
-            return Err(Error::bad_request("Expected integration name/version"));
-        }
         let mut client = self.clone();
-        client.headers.insert(
-            "x-tool",
-            HeaderValue::from_str(tool)
-                .map_err(|_| Error::bad_request("Invalid integration identifier"))?,
-        );
+        client.headers.insert("x-tool", tool_header(tool)?);
         client.http_client = ReqwestClient::builder()
             .redirect(reqwest::redirect::Policy::none())
             .default_headers(client.headers.clone())
@@ -430,7 +430,12 @@ impl Client {
         self.parse_response(response).await
     }
 
-    async fn request<B>(&self, method: Method, endpoint: &str, body: Option<B>) -> Result<Response>
+    async fn request<B>(
+        &self,
+        method: Method,
+        endpoint: &str,
+        body: Option<B>,
+    ) -> Result<Response>
     where
         B: Serialize,
     {
@@ -510,6 +515,16 @@ impl Client {
     }
 }
 
+fn tool_header(tool: &str) -> Result<HeaderValue> {
+    let named = tool
+        .split_once('/')
+        .is_some_and(|(name, version)| !name.trim().is_empty() && !version.trim().is_empty());
+    if !named {
+        return Err(Error::bad_request("Expected integration name/version"));
+    }
+    HeaderValue::from_str(tool).map_err(|_| Error::bad_request("Invalid integration identifier"))
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ApiResponse<T> {
     pub data: T,
@@ -521,6 +536,7 @@ pub struct ClientBuilder {
     tier: ApiTier,
     timeout: Option<Duration>,
     base_url: Option<String>,
+    tool: Option<String>,
 }
 
 impl ClientBuilder {
@@ -530,6 +546,7 @@ impl ClientBuilder {
             tier: ApiTier::Public,
             timeout: None,
             base_url: None,
+            tool: None,
         }
     }
 
@@ -553,6 +570,12 @@ impl ClientBuilder {
         self
     }
 
+    /// Name your integration on every request. See [`Client::with_tool`].
+    pub fn tool(mut self, tool: impl Into<String>) -> Self {
+        self.tool = Some(tool.into());
+        self
+    }
+
     pub fn build(self) -> Result<Client> {
         let api_key = self
             .api_key
@@ -566,6 +589,10 @@ impl ClientBuilder {
 
         if let Some(base_url) = self.base_url {
             client = client.with_base_url(&base_url)?;
+        }
+
+        if let Some(tool) = self.tool {
+            client = client.with_tool(&tool)?;
         }
 
         Ok(client)

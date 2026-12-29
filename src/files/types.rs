@@ -1,6 +1,6 @@
 //! Core file types and attributes
 
-use crate::common::{AnalysisResult, AnalysisStats, VoteStats};
+use crate::common::{AnalysisResult, AnalysisStats, GtiAssessment, VoteStats};
 use crate::objects::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -83,6 +83,16 @@ pub struct FileAttributes {
     pub popular_threat_classification: Option<ThreatClassification>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crowdsourced_yara_results: Option<Vec<YaraResult>>,
+    /// Verdict of Google Threat Intelligence
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gti_assessment: Option<GtiAssessment>,
+    /// Explanations of the file's code written by AI
+    #[serde(
+        default,
+        deserialize_with = "crate::common::one_or_many",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub crowdsourced_ai_results: Option<Vec<CrowdsourcedAiResult>>,
     #[serde(flatten)]
     pub additional_attributes: HashMap<String, serde_json::Value>,
 }
@@ -174,4 +184,29 @@ pub struct UploadUrlResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DownloadUrlResponse {
     pub data: String,
+}
+
+/// What an AI model said about the code in a file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CrowdsourcedAiResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Name of the model or product
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Summary in plain language
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub analysis: Option<String>,
+    /// Verdict of Google Threat Intelligence
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gti_assessment: Option<GtiAssessment>,
+    /// Explanations of the file's code written by AI
+    #[serde(
+        default,
+        deserialize_with = "crate::common::one_or_many",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub crowdsourced_ai_results: Option<Vec<CrowdsourcedAiResult>>,
+    #[serde(flatten)]
+    pub additional_attributes: HashMap<String, serde_json::Value>,
 }

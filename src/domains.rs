@@ -1,5 +1,5 @@
 use crate::comments::CommentIterator;
-use crate::common::{AnalysisResult, AnalysisStats, VoteStats};
+use crate::common::{AnalysisResult, AnalysisStats, GtiAssessment, VoteStats};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
 use crate::{Client, Result};
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,9 @@ pub struct DomainAttributes {
     pub whois: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub whois_date: Option<i64>,
+    /// Verdict of Google Threat Intelligence
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gti_assessment: Option<GtiAssessment>,
     #[serde(flatten)]
     pub additional_attributes: HashMap<String, serde_json::Value>,
 }

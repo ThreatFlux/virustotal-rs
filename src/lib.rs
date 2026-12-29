@@ -39,6 +39,7 @@ pub mod attack_techniques;
 pub mod auth;
 pub mod client;
 pub mod client_utils;
+pub mod code_insight;
 pub mod collections;
 pub mod comments;
 pub mod common;
@@ -111,6 +112,7 @@ pub use client_utils::{
     EnhancedClientBuilder, HeaderUtils, PRIVATE_API_KEY_VARS, RateLimitStatus, RateLimiter,
     RetryConfig, TokenBucketLimiter, detect_api_tier,
 };
+pub use code_insight::{CodeInsightClient, CodeInsightHistory, CodeType};
 pub use collections::{
     Collection as IocCollection, CollectionAttributes, CollectionItemsRequest, CollectionOrder,
     CollectionsClient, CreateCollectionRequest, DomainDescriptor, ExportFormat, FileDescriptor,
@@ -119,6 +121,7 @@ pub use collections::{
 pub use comments::{
     Comment, CommentIterator, CommentVoteType, CommentsClient, VoteCommentResponse,
 };
+pub use common::{GtiAssessment, GtiValue};
 pub use crowdsourced_yara_rules::{
     CrowdsourcedYaraRule, CrowdsourcedYaraRulesClient, YaraRuleMeta, YaraRuleOrder,
 };

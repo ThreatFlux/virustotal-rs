@@ -2,7 +2,7 @@ use crate::analysis::AnalysisResponse;
 use crate::comments::{
     Comment, CommentIterator, CreateCommentAttributes, CreateCommentData, CreateCommentRequest,
 };
-use crate::common::{AnalysisStats, OneOrMany, null_as_default};
+use crate::common::{AnalysisStats, GtiAssessment, OneOrMany, null_as_default};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
 use crate::url_utils::Endpoints;
 use crate::votes::{Vote, VoteRequest, VoteVerdict};
@@ -97,6 +97,9 @@ pub struct UrlAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redirection_chain: Option<Vec<String>>,
 
+    /// Verdict of Google Threat Intelligence
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gti_assessment: Option<GtiAssessment>,
     #[serde(flatten)]
     pub additional_attributes: HashMap<String, serde_json::Value>,
 }
