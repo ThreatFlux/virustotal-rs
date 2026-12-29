@@ -50,6 +50,7 @@ pub mod feeds;
 pub mod file_behaviours;
 pub mod files;
 pub mod graphs;
+pub mod group_admin;
 pub mod groups;
 #[cfg(feature = "gti")]
 pub mod gti;
@@ -79,6 +80,7 @@ pub mod submissions;
 pub mod threat_actors;
 pub mod url_utils;
 pub mod urls;
+pub mod usage;
 pub mod users;
 pub mod votes;
 pub mod yara_rulesets;
@@ -141,6 +143,10 @@ pub use graphs::{
     GraphOrder, GraphOwner, GraphPermissionCheckResponse, GraphRelationshipDescriptor,
     GraphVisibility, PermissionDescriptor, UpdateGraphRequest,
 };
+pub use group_admin::{
+    ActivityLogEntry, GroupRole, MemberUpdate, QuotaConsumer, QuotaConsumersQuery, ServiceAccount,
+    ServiceAccountsClient,
+};
 pub use groups::{
     AdminsResponse, Group, GroupApiQuota, GroupAttributes, GroupQuotas, GroupResponse, GroupUpdate,
     GroupUpdateAttributes, GroupUpdateRequest, GroupsClient, UserDescriptor, UserListRequest,
@@ -199,6 +205,7 @@ pub use url_utils::{
     build_query_string, encode_path_segment, validate_domain, validate_hash, validate_ip,
 };
 pub use urls::{Url, UrlClient};
+pub use usage::{ApiUsage, GroupQuotaName, OverallQuota, QuotaUse, UsagePeriod};
 pub use users::{
     ApiQuota, User, UserAttributes, UserPrivileges, UserQuotas, UserResponse, UserUpdate,
     UserUpdateAttributes, UserUpdateRequest, UsersClient,

@@ -14,6 +14,10 @@ impl GroupsClient {
         Self { client }
     }
 
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
     /// Helper to build group endpoint URL
     fn build_group_endpoint(&self, id: &str) -> String {
         format!("groups/{}", urlencoding::encode(id))

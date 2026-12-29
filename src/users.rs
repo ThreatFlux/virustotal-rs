@@ -1,6 +1,7 @@
 use crate::client::Client;
 use crate::error::Result;
 use crate::objects::{Collection, CollectionIterator};
+use crate::usage::{ApiUsage, OverallQuota, UsagePeriod};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -138,6 +139,21 @@ impl UsersClient {
         self.client
             .delete_with_header(&endpoint, "x-user-password", password)
             .await
+    }
+
+    /// Get the API requests that a user made, by endpoint.
+    ///
+    /// `id` is a user ID or API key. Only the user and administrators of their group
+    /// can read this.
+    pub async fn get_api_usage(&self, id: &str, period: &UsagePeriod) -> Result<ApiUsage> {
+        let endpoint = period.endpoint(self.build_user_endpoint(id));
+        self.client.get_object(&endpoint).await
+    }
+
+    /// Get a user's own limits and those shared with their group, by quota name.
+    pub async fn get_overall_quotas(&self, id: &str) -> Result<HashMap<String, OverallQuota>> {
+        let endpoint = format!("{}/overall_quotas", self.build_user_endpoint(id));
+        self.client.get_object(&endpoint).await
     }
 
     /// Get objects related to a user

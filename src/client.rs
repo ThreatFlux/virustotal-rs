@@ -231,6 +231,19 @@ impl Client {
         Ok(serde_json::from_value(unwrap_object(reply))?)
     }
 
+    /// Patch where only success matters. See [`Self::post_no_content`].
+    pub(crate) async fn patch_no_content<B>(&self, endpoint: &str, body: &B) -> Result<()>
+    where
+        B: Serialize,
+    {
+        let response = self.request(Method::PATCH, endpoint, Some(body)).await?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            self.handle_error_response(response).await
+        }
+    }
+
     /// Post a body where only success matters. The API answers such writes with an
     /// empty body, `{}` or the changed objects, so the reply isn't decoded: a write
     /// that went through must not be reported as a failure.

@@ -5,6 +5,8 @@ use wiremock::MockServer;
 
 #[path = "current_api/access.rs"]
 mod access;
+#[path = "current_api/admin.rs"]
+mod admin;
 #[path = "current_api/analyses.rs"]
 mod analyses;
 #[path = "current_api/envelopes.rs"]
