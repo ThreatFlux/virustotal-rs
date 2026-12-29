@@ -276,10 +276,15 @@ async fn handshake(
             let requested = params
                 .and_then(|params| params.get("protocolVersion"))
                 .and_then(JsonValue::as_str);
-            let version = HANDSHAKE_VERSIONS
-                .into_iter()
-                .find(|version| Some(*version) == requested)
-                .unwrap_or(HANDSHAKE_VERSIONS[0]);
+            // A client knows its own version and earlier ones, so never offer a later one.
+            let [newest, .., oldest] = HANDSHAKE_VERSIONS;
+            let version = match requested {
+                Some(requested) => HANDSHAKE_VERSIONS
+                    .into_iter()
+                    .find(|version| *version <= requested)
+                    .unwrap_or(oldest),
+                None => newest,
+            };
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": server.get_server_capabilities(),
@@ -420,7 +425,8 @@ mod tests {
         for (requested, agreed) in [
             ("2024-11-05", "2024-11-05"),
             ("2025-11-25", "2025-11-25"),
-            ("2025-03-26", "2025-11-25"),
+            ("2025-03-26", "2024-11-05"),
+            ("2024-10-07", "2024-11-05"),
             ("2099-01-01", "2025-11-25"),
         ] {
             let message = json!({"jsonrpc": "2.0", "id": "a", "method": "initialize",
