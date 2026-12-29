@@ -2,7 +2,7 @@ use super::types::*;
 use crate::comments::Comment;
 use crate::objects::{Collection, CollectionIterator, unwrap_object};
 use crate::sharing::{self, AccessRole};
-use crate::{Client, Result};
+use crate::{Client, Error, Result};
 use serde_json::{Value, json};
 
 /// Client for Graph operations
@@ -320,9 +320,22 @@ fn documented_body(request: &impl serde::Serialize) -> Result<Value> {
         }
     }
     if let Some(visibility) = attributes.remove("visibility") {
-        attributes
-            .entry("private")
-            .or_insert(Value::Bool(visibility == "private"));
+        // A wrong guess here could publish a graph.
+        let private = match visibility.as_str() {
+            Some("private") => true,
+            Some("public") => false,
+            _ => {
+                return Err(Error::bad_request(
+                    "Graph visibility must be \"private\" or \"public\"",
+                ));
+            }
+        };
+        let sent = attributes.entry("private").or_insert(Value::Bool(private));
+        if *sent != Value::Bool(private) {
+            return Err(Error::bad_request(
+                "Graph visibility and private contradict each other",
+            ));
+        }
     }
     Ok(body)
 }

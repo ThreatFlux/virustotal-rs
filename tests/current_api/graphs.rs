@@ -193,3 +193,27 @@ async fn updates_send_private_and_read_the_graph_back() {
     assert_eq!(graph.links.unwrap()[0].target, "131f");
     assert!(graph.additional_attributes.contains_key("position"));
 }
+
+#[tokio::test]
+async fn an_unclear_visibility_never_reaches_the_api() {
+    let server = MockServer::start().await;
+    Mock::given(method("PATCH"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    for (visibility, private) in [
+        ("Private", None),
+        ("privat", None),
+        ("privat", Some(true)),
+        ("public", Some(true)),
+        ("private", Some(false)),
+    ] {
+        let mut request = UpdateGraphRequest::new("g1".to_string());
+        request.data.attributes.visibility = Some(visibility.to_string());
+        request.data.attributes.private = private;
+        let refused = client.graphs().update_graph("g1", &request).await;
+        assert!(refused.is_err(), "{visibility} {private:?}");
+    }
+}
