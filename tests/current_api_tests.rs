@@ -15,6 +15,9 @@ mod envelopes;
 mod graphs;
 #[path = "current_api/groups.rs"]
 mod groups;
+#[cfg(feature = "gti")]
+#[path = "current_api/gti.rs"]
+mod gti;
 #[path = "current_api/insight.rs"]
 mod insight;
 #[path = "current_api/ports.rs"]

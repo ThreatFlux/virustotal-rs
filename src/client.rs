@@ -112,6 +112,11 @@ impl Client {
         self.base_url.as_str()
     }
 
+    #[cfg(feature = "gti")]
+    pub(crate) fn request_timeout(&self) -> Duration {
+        self.timeout
+    }
+
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self> {
         self.timeout = timeout;
         self.rebuild_http_client()?;
@@ -430,7 +435,7 @@ impl Client {
         self.parse_response(response).await
     }
 
-    async fn request<B>(
+    pub(crate) async fn request<B>(
         &self,
         method: Method,
         endpoint: &str,
@@ -475,6 +480,8 @@ impl Client {
     fn build_request(&self, method: Method, url: Url) -> RequestBuilder {
         self.http_client
             .request(method, url)
+            // The GTI client has no default deadline because it streams packages.
+            .timeout(self.timeout)
             .header("x-apikey", self.api_key_header.clone())
             .header("Accept", "application/json")
     }
@@ -485,7 +492,7 @@ impl Client {
             .header("x-apikey", self.api_key_header.clone())
     }
 
-    async fn parse_response<T>(&self, response: Response) -> Result<T>
+    pub(crate) async fn parse_response<T>(&self, response: Response) -> Result<T>
     where
         T: DeserializeOwned,
     {
