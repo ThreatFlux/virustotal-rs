@@ -35,6 +35,8 @@ impl Client {
             .map_err(|_| Error::bad_request("API key is not a valid HTTP header value"))?;
         api_key_header.set_sensitive(true);
         let http_client = ReqwestClient::builder()
+            // An address can hold an archive password or a signature.
+            .referer(false)
             .timeout(DEFAULT_TIMEOUT)
             .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
             .build()
@@ -72,6 +74,8 @@ impl Client {
         let mut client = self.clone();
         client.headers.insert("x-tool", tool_header(tool)?);
         client.http_client = ReqwestClient::builder()
+            // An address can hold an archive password or a signature.
+            .referer(false)
             .redirect(reqwest::redirect::Policy::none())
             .default_headers(client.headers.clone())
             .connect_timeout(self.timeout)
@@ -156,6 +160,8 @@ impl Client {
 
     fn http_client_builder(&self) -> reqwest::ClientBuilder {
         ReqwestClient::builder()
+            // An address can hold an archive password or a signature.
+            .referer(false)
             .timeout(self.timeout)
             .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
             .default_headers(self.headers.clone())
@@ -470,6 +476,26 @@ impl Client {
                 "Upload address is not on VirusTotal or the configured service",
             ))
         }
+    }
+
+    /// Ask for a one-time upload address. The request can hold an archive password, so
+    /// it follows the same rules as the upload itself.
+    pub(crate) async fn get_upload_url<T>(&self, endpoint: &str) -> Result<T>
+    where
+        T: DeserializeOwned,
+    {
+        let url = self.upload_destination(endpoint)?;
+        self.rate_limiter.check_rate_limit().await?;
+
+        let request = self
+            .upload_client()?
+            .request(Method::GET, url)
+            .header("x-apikey", self.api_key_header.clone())
+            .header("Accept", "application/json")
+            .timeout(self.timeout);
+
+        let response = request.send().await.map_err(Error::from)?;
+        self.parse_response(response).await
     }
 
     /// Like the ordinary HTTP client, but it refuses a redirect to another service.

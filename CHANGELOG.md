@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `groups().is_administrator()` returned `true` for every reply that parsed, so a user who is not an administrator passed the check. It now returns the boolean the API sends, `is_member()` does the same, and both return an error when the lookup fails.
 
-- Uploads go only to the configured service or VirusTotal, also after a redirect, and HTTP errors no longer show the request address, which can hold an archive password or a signature.
+- Uploads, and the lookup of a one-time upload URL, go only to the configured service or VirusTotal, also after a redirect. HTTP errors no longer show the request address, and redirects no longer pass it on as a referrer, because it can hold an archive password or a signature.
 
 - The MCP server refuses HTTP requests from web pages on other sites, which stops DNS rebinding against a local server. Its JWT and OAuth routes no longer allow every origin. Set `MCP_ALLOWED_ORIGINS` or `ServerConfig::allow_origin()` for a site that needs to use the server. A server without a sign-in lets only listed sites read its replies.
 

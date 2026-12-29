@@ -4,7 +4,7 @@ use super::client;
 use serde_json::json;
 use virustotal_rs::private_files::PrivateFileUploadParams;
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 const LARGE: usize = 32 * 1024 * 1024 + 1;
 
@@ -119,6 +119,57 @@ async fn an_upload_never_goes_to_another_service() {
         assert!(redirected.is_err(), "{status}");
     }
     assert!(elsewhere.received_requests().await.unwrap().is_empty());
+}
+
+/// Answer both upload URL lookups with a redirect to `location`.
+async fn redirect_lookups(server: &MockServer, status: u16, location: &str) {
+    for resource in ["files", "private/files"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/{resource}/upload_url")))
+            .respond_with(ResponseTemplate::new(status).insert_header("location", location))
+            .expect(1)
+            .mount(server)
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn an_upload_url_lookup_never_goes_to_another_service() {
+    let elsewhere = MockServer::start().await;
+    let other = format!("{}/steal", elsewhere.uri());
+    let password = special_characters();
+    for status in [301, 302, 303, 307, 308] {
+        let server = MockServer::start().await;
+        redirect_lookups(&server, status, &other).await;
+        let client = client(&server);
+        let (files, private) = (client.files(), client.private_files());
+        let public = files.get_upload_url_with_password(Some(&password)).await;
+        assert!(public.is_err(), "{status}");
+        let private = private.create_upload_url_with_password(Some(&password));
+        assert!(private.await.is_err(), "{status}");
+    }
+    assert!(elsewhere.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_upload_url_lookup_sends_no_referrer() {
+    let server = MockServer::start().await;
+    redirect_lookups(&server, 302, "/moved").await;
+    Mock::given(method("GET"))
+        .and(path("/moved"))
+        .and(|request: &Request| !request.headers.contains_key("referer"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": "https://up"})))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    let password = special_characters();
+    let files = client.files();
+    let public = files.get_upload_url_with_password(Some(&password)).await;
+    assert_eq!(public.unwrap(), "https://up");
+    let private = client.private_files();
+    let private = private.create_upload_url_with_password(Some(&password));
+    assert_eq!(private.await.unwrap().data, "https://up");
 }
 
 #[tokio::test]

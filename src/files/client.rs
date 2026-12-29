@@ -175,7 +175,7 @@ impl<'a> FileClient<'a> {
     /// it when it is a protected archive or document.
     pub async fn get_upload_url_with_password(&self, password: Option<&str>) -> Result<String> {
         let endpoint = upload_url_endpoint("files", password);
-        let response: UploadUrlResponse = self.client.get(&endpoint).await?;
+        let response: UploadUrlResponse = self.client.get_upload_url(&endpoint).await?;
         Ok(response.data)
     }
 

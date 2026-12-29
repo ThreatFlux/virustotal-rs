@@ -144,7 +144,7 @@ impl<'a> PrivateFilesClient<'a> {
         password: Option<&str>,
     ) -> Result<UploadUrlResponse> {
         self.client
-            .get(&upload_url_endpoint("private/files", password))
+            .get_upload_url(&upload_url_endpoint("private/files", password))
             .await
     }
 

@@ -54,7 +54,7 @@ The retry and limiter compatibility setters remain callable, but `retry_config`,
 
 The default timeout covers each HTTP request and is 30 seconds. Both builders accept a `Duration` override. It includes the time to send an upload. Without an override, a file over 32 MB gets 15 minutes instead.
 
-Uploads go only to the configured service or to VirusTotal over HTTPS. A redirect or an upload address that points anywhere else is refused before anything is sent. HTTP errors leave out the address, because it can hold a password or a signature.
+Uploads, and the lookup of a one-time upload URL, go only to the configured service or to VirusTotal over HTTPS. A redirect or an upload address that points anywhere else is refused before anything is sent. HTTP errors leave out the address, and redirects don't pass it on as a referrer, because it can hold a password or a signature.
 
 The base URL is joined with relative endpoint paths. A custom URL should therefore:
 
