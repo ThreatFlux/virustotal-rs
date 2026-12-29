@@ -37,7 +37,7 @@ impl<'a> PrivateFilesClient<'a> {
             "private/files/{}/behaviour_summary",
             urlencoding::encode(sha256)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get MITRE ATT&CK tactics and techniques for a private file
@@ -99,7 +99,7 @@ impl<'a> PrivateFilesClient<'a> {
             "private/file_behaviours/{}",
             urlencoding::encode(sandbox_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get behavior reports from a private file (alternate endpoint)

@@ -177,7 +177,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
     /// Get a crowdsourced YARA rule by ID
     pub async fn get(&self, rule_id: &str) -> Result<CrowdsourcedYaraRule> {
         let url = format!("yara_rules/{}", urlencoding::encode(rule_id));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 }
 

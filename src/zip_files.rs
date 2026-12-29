@@ -88,7 +88,9 @@ impl<'a> ZipFilesClient<'a> {
     /// The files are specified by their hashes (SHA-256, SHA-1, or MD5).
     /// The ZIP file creation is asynchronous - use `get_status()` to check progress.
     pub async fn create(&self, request: &CreateZipFileRequest) -> Result<ZipFile> {
-        self.client.post("intelligence/zip_files", request).await
+        self.client
+            .post_object("intelligence/zip_files", request)
+            .await
     }
 
     /// Check the status of a ZIP file
@@ -97,7 +99,7 @@ impl<'a> ZipFilesClient<'a> {
     /// When status is "finished", the file can be downloaded.
     pub async fn get_status(&self, zip_file_id: &str) -> Result<ZipFile> {
         let url = format!("intelligence/zip_files/{}", zip_file_id);
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get a download URL for a ZIP file

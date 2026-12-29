@@ -127,7 +127,7 @@ impl<'a> LivehuntClient<'a> {
     /// Get a specific notification
     pub async fn get_notification(&self, notification_id: &str) -> Result<LivehuntNotification> {
         let url = self.build_notification_id_url(notification_id);
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a specific notification

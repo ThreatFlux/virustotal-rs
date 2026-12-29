@@ -238,7 +238,7 @@ impl<'a> RetrohuntClient<'a> {
     /// - Scan range: 90 days (up to 365 for privileged users)
     pub async fn create_job(&self, request: &CreateRetrohuntJobRequest) -> Result<RetrohuntJob> {
         self.client
-            .post("intelligence/retrohunt_jobs", request)
+            .post_object("intelligence/retrohunt_jobs", request)
             .await
     }
 
@@ -248,7 +248,7 @@ impl<'a> RetrohuntClient<'a> {
             "intelligence/retrohunt_jobs/{}",
             urlencoding::encode(job_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a Retrohunt job
@@ -267,7 +267,9 @@ impl<'a> RetrohuntClient<'a> {
             urlencoding::encode(job_id)
         );
         // Abort is a POST with no body
-        self.client.post(&url, &serde_json::json!({})).await
+        self.client
+            .post_no_content(&url, &serde_json::json!({}))
+            .await
     }
 
     /// Retrieve matching files for a Retrohunt job

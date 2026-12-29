@@ -95,13 +95,13 @@ impl<'a> ReferencesClient<'a> {
 
     /// Create a new reference (requires special privileges)
     pub async fn create(&self, request: &CreateReferenceRequest) -> Result<Reference> {
-        self.client.post("references", request).await
+        self.client.post_object("references", request).await
     }
 
     /// Get a reference by ID (requires special privileges)
     pub async fn get(&self, reference_id: &str) -> Result<Reference> {
         let url = format!("references/{}", reference_id);
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a reference (requires special privileges)

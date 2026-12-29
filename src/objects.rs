@@ -1,8 +1,10 @@
-use serde::{Deserialize, Serialize};
+use serde::de::value::MapDeserializer;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Object<T> {
     #[serde(rename = "type")]
     pub object_type: String,
@@ -11,6 +13,71 @@ pub struct Object<T> {
     pub attributes: T,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relationships: Option<HashMap<String, Relationship>>,
+}
+
+/// The API leaves `attributes` out of some replies, such as a newly created graph.
+/// Those decode as if `attributes` were empty, so a type with required attributes
+/// still reports which one is missing.
+impl<'de, T> Deserialize<'de> for Object<T>
+where
+    T: Deserialize<'de>,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(bound(deserialize = "T: Deserialize<'de>"))]
+        struct Wire<T> {
+            #[serde(rename = "type")]
+            object_type: String,
+            id: String,
+            links: Option<Links>,
+            attributes: Option<T>,
+            relationships: Option<HashMap<String, Relationship>>,
+        }
+
+        let wire = Wire::<T>::deserialize(deserializer)?;
+        let attributes = match wire.attributes {
+            Some(attributes) => attributes,
+            None => T::deserialize(MapDeserializer::new(std::iter::empty::<(&str, &str)>()))?,
+        };
+        Ok(Self {
+            object_type: wire.object_type,
+            id: wire.id,
+            links: wire.links,
+            attributes,
+            relationships: wire.relationships,
+        })
+    }
+}
+
+/// Take a single object out of its `{"data": {...}}` envelope.
+///
+/// The documented "create a Livehunt ruleset" reply puts `type`, `id` and `links`
+/// beside `data`, so they are copied in when `data` has no identity of its own.
+/// A value without an envelope is returned unchanged.
+pub(crate) fn unwrap_object(value: Value) -> Value {
+    let Value::Object(mut outer) = value else {
+        return value;
+    };
+    match outer.remove("data") {
+        Some(Value::Object(mut data)) => {
+            if !data.contains_key("id") && outer.contains_key("id") {
+                for key in ["type", "id", "links"] {
+                    if let Some(value) = outer.remove(key) {
+                        data.insert(key.to_string(), value);
+                    }
+                }
+            }
+            Value::Object(data)
+        }
+        Some(other) => {
+            outer.insert("data".to_string(), other);
+            Value::Object(outer)
+        }
+        None => Value::Object(outer),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -221,7 +221,7 @@ impl<'a> UrlClient<'a> {
                 },
             },
         };
-        self.client.post(&endpoint, &request).await
+        self.client.post_object(&endpoint, &request).await
     }
 
     /// Get votes on a URL
@@ -240,7 +240,7 @@ impl<'a> UrlClient<'a> {
     pub async fn add_vote(&self, url_id: &str, verdict: VoteVerdict) -> Result<Vote> {
         let endpoint = Endpoints::votes("urls", url_id).build();
         let request = VoteRequest::new(verdict);
-        self.client.post(&endpoint, &request).await
+        self.client.post_object(&endpoint, &request).await
     }
 
     /// Get objects related to a URL

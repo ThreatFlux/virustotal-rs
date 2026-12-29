@@ -96,7 +96,7 @@ impl<'a> PrivateFilesClient<'a> {
     ) -> Result<crate::comments::Comment> {
         let url = format!("private/files/{}/comments", urlencoding::encode(sha256));
         let request = crate::comments::CreateCommentRequest::new(comment_text);
-        self.client.post(&url, &request).await
+        self.client.post_object(&url, &request).await
     }
 
     // ZIP file operations

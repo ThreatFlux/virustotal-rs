@@ -64,7 +64,7 @@ impl<'a> LivehuntClient<'a> {
         request: &CreateLivehuntRulesetRequest,
     ) -> Result<LivehuntRuleset> {
         self.client
-            .post("intelligence/hunting_rulesets", request)
+            .post_object("intelligence/hunting_rulesets", request)
             .await
     }
 
@@ -73,7 +73,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}",
             urlencoding::encode(ruleset_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     pub async fn update_ruleset(
@@ -85,7 +85,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}",
             urlencoding::encode(ruleset_id)
         );
-        self.client.patch(&url, request).await
+        self.client.patch_object(&url, request).await
     }
 
     pub async fn delete_ruleset(&self, ruleset_id: &str) -> Result<()> {
@@ -124,7 +124,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}/relationships/editors",
             urlencoding::encode(ruleset_id)
         );
-        self.client.post(&url, request).await
+        self.client.post_no_content(&url, request).await
     }
 
     pub async fn revoke_edit_permission(
@@ -149,7 +149,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}/relationships/owner",
             urlencoding::encode(ruleset_id)
         );
-        self.client.post(&url, request).await
+        self.client.post_no_content(&url, request).await
     }
 
     pub async fn get_relationship_descriptors<T>(

@@ -1,5 +1,6 @@
 use crate::auth::{ApiKey, ApiTier};
 use crate::error::{ApiErrorResponse, Error, Result};
+use crate::objects::unwrap_object;
 use crate::rate_limit::RateLimiter;
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{Client as ReqwestClient, Method, RequestBuilder, Response};
@@ -198,6 +199,50 @@ impl Client {
     {
         let response = self.request(Method::PUT, endpoint, Some(body)).await?;
         self.parse_response(response).await
+    }
+
+    /// Get one object and take it out of its `data` envelope.
+    pub(crate) async fn get_object<T>(&self, endpoint: &str) -> Result<T>
+    where
+        T: DeserializeOwned,
+    {
+        let reply = self.get(endpoint).await?;
+        Ok(serde_json::from_value(unwrap_object(reply))?)
+    }
+
+    /// Post a body and take the object in the reply out of its `data` envelope.
+    pub(crate) async fn post_object<B, T>(&self, endpoint: &str, body: &B) -> Result<T>
+    where
+        B: Serialize,
+        T: DeserializeOwned,
+    {
+        let reply = self.post(endpoint, body).await?;
+        Ok(serde_json::from_value(unwrap_object(reply))?)
+    }
+
+    /// Patch an object and take the updated one out of its `data` envelope.
+    pub(crate) async fn patch_object<B, T>(&self, endpoint: &str, body: &B) -> Result<T>
+    where
+        B: Serialize,
+        T: DeserializeOwned,
+    {
+        let reply = self.patch(endpoint, body).await?;
+        Ok(serde_json::from_value(unwrap_object(reply))?)
+    }
+
+    /// Post a body where only success matters. The API answers such writes with an
+    /// empty body, `{}` or the changed objects, so the reply isn't decoded: a write
+    /// that went through must not be reported as a failure.
+    pub(crate) async fn post_no_content<B>(&self, endpoint: &str, body: &B) -> Result<()>
+    where
+        B: Serialize,
+    {
+        let response = self.request(Method::POST, endpoint, Some(body)).await?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            self.handle_error_response(response).await
+        }
     }
 
     pub async fn delete(&self, endpoint: &str) -> Result<()> {

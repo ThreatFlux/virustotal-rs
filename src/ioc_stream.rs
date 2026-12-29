@@ -285,7 +285,7 @@ impl<'a> IocStreamClient<'a> {
             "ioc_stream_notifications/{}",
             urlencoding::encode(notification_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a specific IoC Stream notification

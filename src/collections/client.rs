@@ -20,13 +20,13 @@ impl<'a> CollectionsClient<'a> {
 
     /// Create a new collection
     pub async fn create(&self, request: &CreateCollectionRequest) -> Result<Collection> {
-        self.client.post("collections", request).await
+        self.client.post_object("collections", request).await
     }
 
     /// Get a collection by ID
     pub async fn get(&self, collection_id: &str) -> Result<Collection> {
         let url = format!("collections/{}", collection_id);
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Update a collection
@@ -36,7 +36,7 @@ impl<'a> CollectionsClient<'a> {
         request: &UpdateCollectionRequest,
     ) -> Result<Collection> {
         let url = format!("collections/{}", collection_id);
-        self.client.patch(&url, request).await
+        self.client.patch_object(&url, request).await
     }
 
     /// Delete a collection
@@ -90,7 +90,7 @@ impl<'a> CollectionsClient<'a> {
                 }
             }
         });
-        self.client.post(&url, &request).await
+        self.client.post_object(&url, &request).await
     }
 
     /// Get objects related to a collection
@@ -133,7 +133,7 @@ impl<'a> CollectionsClient<'a> {
         T: Serialize,
     {
         let url = format!("collections/{}/{}", collection_id, relationship);
-        self.client.post(&url, items).await
+        self.client.post_no_content(&url, items).await
     }
 
     /// Remove items from a collection relationship

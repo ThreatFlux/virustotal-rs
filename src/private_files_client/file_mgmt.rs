@@ -50,7 +50,7 @@ impl<'a> PrivateFilesClient<'a> {
     /// Note: Only accepts SHA-256 as the file's ID, MD5 and SHA-1 are NOT supported.
     pub async fn get_file(&self, sha256: &str) -> Result<PrivateFile> {
         let url = format!("private/files/{}", urlencoding::encode(sha256));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a private file report

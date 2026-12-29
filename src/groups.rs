@@ -179,7 +179,7 @@ impl GroupsClient {
     pub async fn add_administrators(&self, id: &str, user_emails: Vec<&str>) -> Result<()> {
         let endpoint = self.build_relationship_endpoint(id, "administrators", None, None, true);
         let request = self.create_user_list(user_emails);
-        self.client.post(&endpoint, &request).await
+        self.client.post_no_content(&endpoint, &request).await
     }
 
     /// Check if a user is a group admin
@@ -311,7 +311,7 @@ impl GroupsClient {
     pub async fn add_users(&self, id: &str, user_emails: Vec<&str>) -> Result<()> {
         let endpoint = self.build_relationship_endpoint(id, "users", None, None, true);
         let request = self.create_user_list(user_emails);
-        self.client.post(&endpoint, &request).await
+        self.client.post_no_content(&endpoint, &request).await
     }
 
     /// Get objects related to a group

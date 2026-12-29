@@ -305,7 +305,7 @@ impl<'a> ThreatActorsClient<'a> {
     /// - An alias (e.g., "Comment Crew")
     pub async fn get(&self, threat_actor_id: &str) -> Result<ThreatActor> {
         let url = format!("threat_actors/{}", urlencoding::encode(threat_actor_id));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get objects related to a threat actor

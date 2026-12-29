@@ -88,12 +88,12 @@ impl<'a> GraphClient<'a> {
     /// Get a graph by ID
     pub async fn get_graph(&self, graph_id: &str) -> Result<Graph> {
         let url = format!("graphs/{}", urlencoding::encode(graph_id));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Create a new graph
     pub async fn create_graph(&self, request: &CreateGraphRequest) -> Result<Graph> {
-        self.client.post("graphs", request).await
+        self.client.post_object("graphs", request).await
     }
 
     /// Update a graph
@@ -103,7 +103,7 @@ impl<'a> GraphClient<'a> {
         request: &UpdateGraphRequest,
     ) -> Result<Graph> {
         let url = format!("graphs/{}", urlencoding::encode(graph_id));
-        self.client.patch(&url, request).await
+        self.client.patch_object(&url, request).await
     }
 
     /// Delete a graph
@@ -140,7 +140,7 @@ impl<'a> GraphClient<'a> {
                 },
             },
         };
-        self.client.post(&url, &request).await
+        self.client.post_object(&url, &request).await
     }
 
     /// Get related objects for a graph
