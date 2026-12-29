@@ -202,7 +202,8 @@ async fn test_behavior_reports(private_client: &PrivateFilesClient<'_>) {
                 println!("✓ Found {} behavior reports", behaviors.data.len());
 
                 if let Some(first_behavior) = behaviors.data.first() {
-                    test_detailed_behavior_analysis(private_client, &first_behavior.data.id).await;
+                    test_detailed_behavior_analysis(private_client, &first_behavior.object.id)
+                        .await;
                 }
             }
         }

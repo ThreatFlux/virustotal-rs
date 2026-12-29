@@ -1,0 +1,63 @@
+# Upgrading to the corrected report types
+
+Several types described replies that VirusTotal doesn't send, so real reports
+failed to parse or lost data. They now follow the documented objects. This page
+lists each change that can stop code written for 0.6 from compiling.
+
+## Changed field types
+
+| Field | Before | Now |
+| --- | --- | --- |
+| `FileAttributes.sigma_analysis_summary` | `SigmaAnalysis` | `HashMap<String, SigmaAnalysis>`, one entry per ruleset. The totals are in `sigma_analysis_stats` |
+| `UrlAttributes.trackers` | `HashMap<String, TrackerInfo>` | `HashMap<String, Vec<TrackerInfo>>` |
+| `PrivateUrlAttributes.html_meta` | `HashMap<String, String>` | `HashMap<String, Vec<String>>` |
+| `RetrohuntJobAttributes.progress` | `u8` | `f64` |
+
+### Sandbox behavior: `file_behaviours()`
+
+| `FileBehaviourAttributes` field | Now |
+| --- | --- |
+| `command_executions`, `processes_created`, `processes_terminated`, `files_opened`, `files_written`, `files_deleted`, `registry_keys_opened`, `registry_keys_deleted`, `ja3_digests`, `modules_loaded`, `mutexes_created`, `mutexes_opened`, and the five `services_*` lists | `Vec<String>`. The API sends the command, path, key, or name itself |
+| `verdicts` | `Vec<String>` |
+| `sigma_analysis_summary` | removed; read `sigma_analysis_results` |
+
+### Sandbox behavior: `files()` and `private_files()`
+
+| `FileBehaviorAttributes` and `FileBehaviorSummary` field | Now |
+| --- | --- |
+| `files_dropped` | `Vec<FileDrop>` |
+| `files_copied`, `files_moved` | `Vec<FileCopy>` with `source` and `destination` |
+| `registry_keys_set` | `Vec<RegistryKeySet>` with `key` and `value` |
+| `ja3_digests` | `Vec<String>` |
+| `SigmaAnalysisResult.match_context` | `Vec<SigmaMatchContext>` |
+
+## Changed or removed fields
+
+| Before | Now |
+| --- | --- |
+| `CrowdsourcedId.rule_name` | `rule_msg`, with `rule_id` and `rule_source` |
+| `AlertContext.ip` | `src_ip`, `src_port`, `dest_ip`, `dest_port`, `protocol` |
+| `EcKey.key_size`, `pub_x`, `pub_y` | `oid` and `public_key` |
+| `pid`, `process_name`, `time`, `size`, and traffic byte counts on the `file_behaviours` types | removed; the API doesn't send them |
+
+## Removed types
+
+`CommandExecution`, `CreatedProcess`, `TerminatedProcess`, `FileOperation`,
+`ModuleOperation`, `MutexOperation`, `ServiceOperation`, both `Ja3Digest` types,
+and `file_behaviours::SigmaAnalysisSummary` are gone. The API sends strings or a
+different shape in their place.
+
+## Changed return type
+
+`private_files().get_behaviors()` returns `Collection<PrivateFileBehavior>`. Read
+`behavior.object.id` and `behavior.object.attributes` where you read
+`behavior.data` before.
+
+## New fields and variants
+
+Response structs gained fields for data that was dropped before. Code that builds
+one of them with a full struct literal, usually a test, must set the new fields or
+end with `..Default::default()` where the type has a default.
+
+`JobStatus` and `ZipFileStatus` have an `Unknown` variant for statuses that
+VirusTotal adds later. Add an arm for it if you match without a wildcard.

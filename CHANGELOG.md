@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `groups().is_administrator()` returned `true` for every reply that parsed, so a user who is not an administrator passed the check. It now returns the boolean the API sends, `is_member()` does the same, and both return an error when the lookup fails.
+
+### Fixed
+
+- Single-object replies are read from their `data` envelope in graphs, collections, Livehunt, Retrohunt, ZIP files, the IoC stream, crowdsourced YARA rules, threat actors, references, groups, URLs, and private files. These calls failed to parse real replies before.
+- Private uploads over 32 MB no longer panic. `upload_file()` and `upload_large_file()` request an upload URL and stream to it, and a password for a protected archive is sent with it.
+- Report types decode the documented payloads: domain DNS records, URL redirects and trackers, private URL fields, Sigma summaries, sandbox verdicts, IDS alerts, popular threat categories, Retrohunt progress and dates, and sandbox behavior.
+- Waiting for a Retrohunt job or ZIP file no longer loops without a pause on a zero interval or an unknown status.
+
+### Changed
+
+- **Breaking:** several report types changed because the old ones could not hold what the API sends. [`docs/upgrading.md`](docs/upgrading.md) lists every change and what to use instead.
+
+### Maintenance
+
 - Replace owned Chrono clocks/calendar formatting with maintained Jiff, keeping
   UTC date displays and numeric API fields. RFC3339 clock strings use UTC `Z`.
 - Preserve MCP OAuth support with a source-inventoried internal adaptation of
