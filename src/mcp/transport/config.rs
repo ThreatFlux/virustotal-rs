@@ -503,13 +503,13 @@ mod tests {
     }
 
     #[test]
-    /// A mistyped origin stops the server instead of being ignored.
     fn allowed_origins_come_from_a_comma_separated_list() {
         assert!(split_origins(" , ").is_empty());
         let origins = split_origins("https://a.example, https://b.example:8443 ,");
         assert_eq!(origins, ["https://a.example", "https://b.example:8443"]);
     }
 
+    /// A mistyped origin stops the server instead of being ignored.
     #[tokio::test]
     async fn an_invalid_allowed_origin_stops_startup() {
         let config = ServerConfig::new()

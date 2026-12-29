@@ -25,17 +25,23 @@
 //! - `LOG_LEVEL`: Log level (default: "info")
 //!
 //! Usage:
-//!   # HTTP server (default)
-//!   VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
-//!   
-//!   # Stdio server
-//!   SERVER_MODE=stdio VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
-//!   
-//!   # With JWT authentication
+//!
+//! ```bash
+//! # HTTP server (default)
+//! VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
+//!
+//! # Stdio server
+//! SERVER_MODE=stdio VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
+//!
+//! # With JWT authentication. The feature alone adds no sign-in
+//! ENABLE_JWT=1 JWT_SECRET=your_secret VIRUSTOTAL_API_KEY=your_key \
 //!   cargo run --bin mcp_server --features mcp-jwt
-//!   
-//!   # With OAuth authentication
+//!
+//! # With OAuth authentication. The feature alone adds no sign-in
+//! ENABLE_OAUTH=1 OAUTH_AUTH_SERVER_URL=https://auth.example.com \
+//!   OAUTH_REDIRECT_URI=https://mcp.example.com/callback VIRUSTOTAL_API_KEY=your_key \
 //!   cargo run --bin mcp_server --features mcp-oauth
+//! ```
 
 #[cfg(not(feature = "mcp"))]
 /// Explain the missing MCP build feature and exit unsuccessfully.

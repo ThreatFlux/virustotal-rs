@@ -159,7 +159,8 @@ impl<'a> GraphClient<'a> {
     /// Get related objects for a graph
     ///
     /// Supported relationships:
-    /// - owner: one user, which this method can't read. Use [`Self::get_graph_owner`]
+    /// - owner: the user who owns the graph, as a collection of one. To get the typed owner
+    ///   itself, use [`Self::get_graph_owner`]
     /// - editors: Returns users who can edit the graph
     /// - viewers: Returns users who can view the graph
     /// - group: Returns the group the graph belongs to

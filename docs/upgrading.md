@@ -23,12 +23,14 @@ page lists each change that can stop code written for 0.6 from compiling.
 
 ### Sandbox behavior: `files()` and `private_files()`
 
-| `FileBehaviorAttributes` and `FileBehaviorSummary` field | Now |
+| Field | Now |
 | --- | --- |
-| `files_dropped` | `Vec<FileDrop>` |
-| `files_copied`, `files_moved` | `Vec<FileCopy>` with `source` and `destination` |
-| `registry_keys_set` | `Vec<RegistryKeySet>` with `key` and `value` |
-| `ja3_digests` | `Vec<String>` |
+| `FileBehaviorAttributes.files_copied` | `Vec<FileCopy>` with `source` and `destination` |
+| `FileBehaviorAttributes.ja3_digests` | `Vec<String>` |
+| `FileBehaviorSummary.files_dropped` | `Vec<FileDrop>` |
+| `FileBehaviorSummary.files_copied`, `files_moved` | `Vec<FileCopy>` with `source` and `destination` |
+| `FileBehaviorSummary.registry_keys_set` | `Vec<RegistryKeySet>` with `key` and `value` |
+| `FileBehaviorSummary.ja3_digests` | `Vec<String>` |
 | `SigmaAnalysisResult.match_context` | `Vec<SigmaMatchContext>` |
 
 ## Changed or removed fields
@@ -80,3 +82,9 @@ These enums have new variants. Add an arm if you match one without a wildcard:
 | --- | --- |
 | `AnalysisStatus`, `JobStatus`, `ZipFileStatus` | `Unknown`, for a status that VirusTotal adds later |
 | `GraphOrder` | `Owner`, `ViewsCount`, and `CommentsCount`, each with `Asc` and `Desc` |
+
+## Deprecated calls
+
+`threat_actors()`, the Livehunt notification lists, and three graph setters are
+deprecated. They still work, but a build that treats warnings as errors stops on
+them. `CHANGELOG.md` names what to use instead.

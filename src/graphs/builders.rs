@@ -24,7 +24,7 @@ impl CreateGraphRequest {
 
     /// Set description
     #[deprecated(
-        since = "0.7.0",
+        since = "1.0.0",
         note = "Graphs have no separate description. Their name is the description that VirusTotal shows"
     )]
     pub fn with_description(mut self, description: String) -> Self {
@@ -93,7 +93,7 @@ impl UpdateGraphRequest {
 
     /// Update description
     #[deprecated(
-        since = "0.7.0",
+        since = "1.0.0",
         note = "Graphs have no separate description. Their name is the description that VirusTotal shows"
     )]
     pub fn with_description(mut self, description: String) -> Self {

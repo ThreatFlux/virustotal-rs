@@ -158,7 +158,7 @@ impl UsersClient {
 
     /// Get objects related to a user
     ///
-    /// Retrieves related objects IDs for a user. Some relationships are only
+    /// Retrieves the objects related to a user. Some relationships are only
     /// accessible to account owners and group admins.
     ///
     /// # Arguments

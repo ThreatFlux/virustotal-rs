@@ -18,7 +18,7 @@ Reviewed **2026-12-29** against the published VirusTotal and Google Threat Intel
 | Behaviors and feeds | `file_behaviours()`, `feeds()` | Sandbox behavior artifacts and intelligence feeds | Premium/privileged |
 | Hunting | `livehunt()`, `retrohunt()` | Rulesets, notifications, jobs, matches, and permissions | Premium/privileged |
 | Rules and threat context | `sigma_rules()`, `yara_rulesets()`, `crowdsourced_yara_rules()`, `ioc_stream()` | Sigma and YARA resources, crowdsourced rules, and IoC stream | Privilege-dependent |
-| ATT&CK and actors | `attack_tactics()`, `attack_techniques()`, `threat_actors()` | MITRE ATT&CK context and threat-actor intelligence | Privilege-dependent |
+| ATT&CK and actors | `attack_tactics()`, `attack_techniques()`, `threat_actors()` | MITRE ATT&CK context and threat-actor intelligence. `threat_actors()` is deprecated: use `collections()` | Privilege-dependent |
 | Private analysis | `private_files()`, `private_urls()` | Private uploads/scans, analyses, behaviors, sharing, and lifecycle operations | Separate private-scanning entitlement |
 | Administration | `users()`, `groups()`, `service_accounts()` | Users, groups, API usage, quotas, roles, service accounts, and the activity log | Account/admin privileges |
 | Code Insight | `code_insight()` | AI explanation of disassembled or decompiled code | 50 requests a day |
@@ -52,7 +52,7 @@ Prefer an explicit tier. `EnhancedClientBuilder::with_tier_detection()` only use
 - VirusTotal may add endpoints or response fields before this SDK models them.
 - `FileAttributes` preserves unknown top-level attributes in `additional_attributes`; other response models may be stricter.
 - Legacy `analysis::EngineResult.result` and `urls::UrlAnalysisResult.result` remain `String` for source compatibility, so a null verdict reads as an empty string. Prefer `AnalysisReport` for analysis retrieval and generic/extensible payloads where a legacy resource model is insufficient.
-- The legacy `get_last_serving_ip_address` method retains its collection-shaped signature; use the additive object method for VirusTotal's current single-object response.
+- The legacy `get_last_serving_ip_address` method returns the single object as a list of one; `get_last_serving_ip_address_object` returns it typed.
 - VirusTotal Monitor, VT Augment, GTI Attack Surface Management, Digital Threat Monitoring, GTI alerts, and the Agentic API are not exposed.
 - Creating and changing GTI reports is a private preview, and its replies aren't documented. `reports().create()` expects the new report back.
 - The API catalog also includes fields and operations outside the selected audit; existing clients are partial coverage, not a declaration that every current or preview API is implemented.

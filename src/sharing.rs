@@ -1,4 +1,4 @@
-//! Viewer and editor access, shared by graphs, private files, private URLs and saved searches.
+//! Viewer and editor access, shared by graphs, private files, private URLs, saved searches and threat profiles.
 
 use crate::graphs::{GrantPermissionRequest, PermissionDescriptor};
 use crate::{Client, Error, Result};

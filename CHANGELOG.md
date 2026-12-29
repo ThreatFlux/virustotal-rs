@@ -25,12 +25,12 @@ Upgrading from 0.6? [`docs/upgrading.md`](https://github.com/ThreatFlux/virustot
 - `CreateGraphRequest::with_visibility(GraphVisibility::Private)` now sends `private: true`, the attribute the API reads. Before, it sent only an undocumented `visibility`, so check the visibility of graphs created with earlier versions. A visibility that is neither `private` nor `public`, or that contradicts `private`, is refused.
 - Graph sharing uses the documented `relationships/editors` and `relationships/viewers` paths, and removing access sends one request per user.
 - A vote, a graph update, and other writes no longer fail after they went through because the reply has no link or id.
-- Relationships that point to one object, such as `owner`, read as a list of one instead of failing.
+- Relationships that point to one object, such as `owner`, read as a list of one instead of failing, in the relationship calls and in their iterators.
 - GTI calls that return JSON stop at the client's timeout.
 - Ascending sorts and cursors are encoded in every list call, and `collections().list()` works with only a limit or cursor.
 - `livehunt().delete_all_rulesets()` works. It confirms with your username and returns the background operation.
 - `private_urls().get_relationship_descriptors()` asks for descriptors instead of full objects.
-- Single-object replies are read from their `data` envelope in graphs, collections, Livehunt, Retrohunt, ZIP files, the IoC stream, crowdsourced YARA rules, threat actors, references, groups, URLs, and private files. These calls failed to parse real replies before.
+- Single-object replies are read from their `data` envelope in graphs, collections, Livehunt, Retrohunt, ZIP files, the IoC stream, crowdsourced YARA rules, threat actors, references, URLs, and private files. These calls failed to parse real replies before.
 - Private uploads over 32 MB no longer panic. `upload_file()` requests a one-time upload URL for them, and sends the password of a protected archive with that request. `upload_large_file()` sends a file to a URL that you requested with `create_upload_url()`.
 - Report types decode the documented payloads: domain DNS records, URL redirects and trackers, private URL fields, Sigma summaries, sandbox verdicts, IDS alerts, popular threat categories, Retrohunt progress and dates, and sandbox behavior.
 - Waiting for a Retrohunt job or ZIP file no longer loops without a pause on a zero interval or an unknown status.

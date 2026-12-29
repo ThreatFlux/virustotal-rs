@@ -4,7 +4,7 @@ This directory holds user and maintainer documentation for `virustotal-rs`.
 
 | File | Audience | Purpose |
 |------|----------|---------|
-| [`sdk-feature-plan.md`](sdk-feature-plan.md) | Contributors | Verified October 2026 API gaps, implemented slices, and deferred surfaces |
+| [`sdk-feature-plan.md`](sdk-feature-plan.md) | Contributors | Verified October and December 2026 API gaps, implemented slices, and deferred surfaces |
 | [`api-coverage.md`](api-coverage.md) | SDK users | Source-derived resource-client inventory and account-access boundaries |
 | [`upgrading.md`](upgrading.md) | SDK users | Source changes needed when moving from 0.6 to 1.0 |
 | [`configuration.md`](configuration.md) | SDK users | Credentials, builders, timeouts, rate limits, retries, errors, and data handling |

@@ -76,6 +76,7 @@ impl Client {
         client.http_client = ReqwestClient::builder()
             // An address can hold an archive password or a signature.
             .referer(false)
+            .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
             .redirect(reqwest::redirect::Policy::none())
             .default_headers(client.headers.clone())
             .connect_timeout(self.timeout)
