@@ -34,6 +34,7 @@
 //! rate-limit, retry, and custom-base-URL behavior.
 
 pub mod analysis;
+pub mod assessment;
 pub mod attack_tactics;
 pub mod attack_techniques;
 pub mod auth;
@@ -103,6 +104,7 @@ pub use analysis::{
     Analysis, AnalysisClient, AnalysisEngineResult, AnalysisPollOptions, AnalysisReport,
     AnalysisReportAttributes, AnalysisResponse,
 };
+pub use assessment::{GtiAssessment, GtiValue};
 pub use attack_tactics::{AttackTactic, AttackTacticClient};
 pub use attack_techniques::{AttackTechnique, AttackTechniqueClient};
 pub use auth::{ApiKey, ApiTier};
@@ -121,7 +123,6 @@ pub use collections::{
 pub use comments::{
     Comment, CommentIterator, CommentVoteType, CommentsClient, VoteCommentResponse,
 };
-pub use common::{GtiAssessment, GtiValue};
 pub use crowdsourced_yara_rules::{
     CrowdsourcedYaraRule, CrowdsourcedYaraRulesClient, YaraRuleMeta, YaraRuleOrder,
 };

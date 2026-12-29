@@ -1,8 +1,9 @@
 use crate::analysis::AnalysisResponse;
+use crate::assessment::GtiAssessment;
 use crate::comments::{
     Comment, CommentIterator, CreateCommentAttributes, CreateCommentData, CreateCommentRequest,
 };
-use crate::common::{AnalysisStats, GtiAssessment, OneOrMany, null_as_default};
+use crate::common::{AnalysisStats, OneOrMany, null_as_default};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
 use crate::url_utils::Endpoints;
 use crate::votes::{Vote, VoteRequest, VoteVerdict};

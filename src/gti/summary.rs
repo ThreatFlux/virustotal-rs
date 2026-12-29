@@ -1,5 +1,5 @@
 use super::{GtiClient, IocKind, read_body};
-use crate::common::GtiAssessment;
+use crate::assessment::GtiAssessment;
 use crate::{Error, Result};
 use reqwest::{Method, StatusCode, header::LOCATION, redirect::Policy};
 use serde::{Deserialize, Serialize};

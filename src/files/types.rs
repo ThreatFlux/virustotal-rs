@@ -1,6 +1,7 @@
 //! Core file types and attributes
 
-use crate::common::{AnalysisResult, AnalysisStats, GtiAssessment, VoteStats};
+use crate::assessment::GtiAssessment;
+use crate::common::{AnalysisResult, AnalysisStats, VoteStats};
 use crate::objects::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

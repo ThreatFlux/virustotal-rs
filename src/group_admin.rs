@@ -3,13 +3,15 @@
 //! Every call here needs the API key of a group administrator.
 
 use crate::groups::GroupsClient;
-use crate::objects::{Collection, CollectionIterator, Object};
+use crate::objects::{Collection, CollectionIterator, Object, ObjectDescriptor};
 use crate::url_utils::EndpointBuilder;
 use crate::usage::{ApiUsage, GroupQuotaName, UsagePeriod};
 use crate::{ApiKey, Client, Error, Result};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+
+const SERVICE_ACCOUNT: &str = "service_account";
 
 /// What a group member or service account may do.
 ///
@@ -271,7 +273,10 @@ impl GroupsClient {
         }
         let accounts: Vec<_> = ids
             .iter()
-            .map(|id| json!({"type": "service_account", "id": id}))
+            .map(|id| ObjectDescriptor {
+                object_type: SERVICE_ACCOUNT.to_string(),
+                id: (*id).to_string(),
+            })
             .collect();
         let list = "relationships/service_accounts";
         let endpoint = group(group_id).raw_segment(list).build();
@@ -300,7 +305,7 @@ impl GroupsClient {
         }
         let list = "relationships/service_accounts";
         let endpoint = group(group_id).raw_segment(list).build();
-        let body = members("service_account", updates)?;
+        let body = members(SERVICE_ACCOUNT, updates)?;
         self.client().patch_no_content(&endpoint, &body).await
     }
 

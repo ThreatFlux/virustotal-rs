@@ -1,5 +1,6 @@
+use crate::assessment::GtiAssessment;
 use crate::comments::CommentIterator;
-use crate::common::{AnalysisResult, AnalysisStats, GtiAssessment, VoteStats};
+use crate::common::{AnalysisResult, AnalysisStats, VoteStats};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
 use crate::{Client, Result};
 use serde::{Deserialize, Serialize};
