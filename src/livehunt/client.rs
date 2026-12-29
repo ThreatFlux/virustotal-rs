@@ -191,7 +191,7 @@ impl<'a> LivehuntClient<'a> {
             .query_opt("limit", limit)
             .query_opt("cursor", cursor)
             .build();
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     pub async fn get_relationship_descriptors<T>(
@@ -219,7 +219,7 @@ impl<'a> LivehuntClient<'a> {
         }
 
         url.pop();
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

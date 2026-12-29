@@ -198,7 +198,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
         let base_url =
             RelationshipUrlBuilder::build_objects_url("yara_rules", rule_id, relationship);
         let url = RelationshipUrlBuilder::build_paginated_url(base_url, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship with pagination support
@@ -230,7 +230,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
         let base_url =
             RelationshipUrlBuilder::build_descriptors_url("yara_rules", rule_id, relationship);
         let url = RelationshipUrlBuilder::build_paginated_url(base_url, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

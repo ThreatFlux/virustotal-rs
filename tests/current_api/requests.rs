@@ -1,7 +1,7 @@
 //! Query values reach the API as the caller gave them.
 
 use super::client;
-use serde_json::json;
+use serde_json::{Value, json};
 use virustotal_rs::{
     CollectionOrder, GraphOrder, IocStreamOrder, LivehuntRulesetOrder, YaraRuleOrder,
 };
@@ -205,4 +205,37 @@ async fn deleting_all_rulesets_may_answer_with_nothing() {
     let livehunt = client(&server);
     let started = livehunt.livehunt().delete_all_rulesets("hendricks").await;
     assert!(started.unwrap().id.is_none());
+}
+
+#[tokio::test]
+async fn a_relationship_to_one_object_reads_as_a_list_of_one() {
+    let server = MockServer::start().await;
+    let owner = json!({"data": {"type": "user", "id": "dinesh"}});
+    for resource in ["intelligence/hunting_rulesets/5706", "graphs/g1"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/{resource}/owner")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&owner))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let nobody = ResponseTemplate::new(200).set_body_json(json!({"data": null}));
+    Mock::given(method("GET"))
+        .and(path("/api/v3/files/abc/owner"))
+        .respond_with(nobody)
+        .mount(&server)
+        .await;
+
+    let client = client(&server);
+    let livehunt = client.livehunt();
+    let found = livehunt.get_relationship::<Value>("5706", "owner", None, None);
+    assert_eq!(found.await.unwrap().data[0]["id"], "dinesh");
+    let graphs = client.graphs();
+    let found = graphs.get_graph_relationship::<Value>("g1", "owner", None, None);
+    assert_eq!(found.await.unwrap().data.len(), 1);
+    let none = client
+        .files()
+        .get_relationship::<Value>("abc", "owner")
+        .await;
+    assert!(none.unwrap().data.is_empty());
 }

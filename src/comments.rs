@@ -208,7 +208,7 @@ impl<'a> CommentsClient<'a> {
         T: for<'de> Deserialize<'de>,
     {
         let url = Comment::relationship_objects_url(comment_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a comment
@@ -218,7 +218,7 @@ impl<'a> CommentsClient<'a> {
         relationship: &str,
     ) -> Result<Collection<serde_json::Value>> {
         let url = Comment::relationships_url(comment_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship iterator for paginated results

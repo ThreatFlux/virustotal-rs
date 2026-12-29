@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CreateGraphRequest::with_visibility(GraphVisibility::Private)` now sends `private: true`, the attribute the API reads. Before, it sent only an undocumented `visibility`, so check the visibility of graphs created with earlier versions. A visibility that is neither `private` nor `public`, or that contradicts `private`, is refused.
 - Graph sharing uses the documented `relationships/editors` and `relationships/viewers` paths, and removing access sends one request per user.
 - A vote, a graph update, and other writes no longer fail after they went through because the reply has no link or id.
+- Relationships that point to one object, such as `owner`, read as a list of one instead of failing.
 - GTI calls that return JSON stop at the client's timeout.
 - Ascending sorts and cursors are encoded in every list call, and `collections().list()` works with only a limit or cursor.
 - `livehunt().delete_all_rulesets()` works. It confirms with your username and returns the background operation.

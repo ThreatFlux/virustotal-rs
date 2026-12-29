@@ -284,7 +284,7 @@ impl<'a> UrlClient<'a> {
         T: for<'de> Deserialize<'de>,
     {
         let url = Url::relationship_objects_url(url_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a URL
@@ -294,7 +294,7 @@ impl<'a> UrlClient<'a> {
         relationship: &str,
     ) -> Result<Collection<serde_json::Value>> {
         let url = Url::relationships_url(url_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship iterator for paginated results

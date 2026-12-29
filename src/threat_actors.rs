@@ -342,7 +342,7 @@ impl<'a> ThreatActorsClient<'a> {
             limit,
             cursor,
         );
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship with pagination support
@@ -381,7 +381,7 @@ impl<'a> ThreatActorsClient<'a> {
             relationship
         );
         let url = Self::build_query_url(&base, None, None as Option<&dyn ToString>, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

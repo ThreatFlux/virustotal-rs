@@ -122,7 +122,7 @@ impl<'a> CollectionsClient<'a> {
             urlencoding::encode(collection_id),
             relationship
         );
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a collection
@@ -139,7 +139,7 @@ impl<'a> CollectionsClient<'a> {
             urlencoding::encode(collection_id),
             relationship
         );
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Add items to a collection relationship (domains, urls, `ip_addresses`, or files)

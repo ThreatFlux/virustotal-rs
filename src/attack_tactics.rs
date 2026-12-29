@@ -79,7 +79,7 @@ impl<'a> AttackTacticClient<'a> {
         T: for<'de> Deserialize<'de>,
     {
         let url = AttackTactic::relationship_objects_url(tactic_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to an attack tactic
@@ -89,7 +89,7 @@ impl<'a> AttackTacticClient<'a> {
         relationship: &str,
     ) -> Result<Collection<serde_json::Value>> {
         let url = AttackTactic::relationships_url(tactic_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship iterator for paginated results

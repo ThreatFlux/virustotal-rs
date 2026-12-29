@@ -353,7 +353,7 @@ impl GroupsClient {
         cursor: Option<&str>,
     ) -> Result<Collection<T>> {
         let endpoint = self.build_relationship_endpoint(id, relationship, limit, cursor, false);
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get object descriptors related to a group
@@ -374,7 +374,7 @@ impl GroupsClient {
         cursor: Option<&str>,
     ) -> Result<Collection<T>> {
         let endpoint = self.build_relationship_endpoint(id, relationship, limit, cursor, true);
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get an iterator for group relationships

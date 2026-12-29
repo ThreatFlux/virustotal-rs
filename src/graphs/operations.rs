@@ -174,7 +174,7 @@ impl<'a> GraphClient<'a> {
         T: serde::de::DeserializeOwned,
     {
         let url = Self::build_graph_url(graph_id, relationship, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a graph (minimal info)
@@ -190,7 +190,7 @@ impl<'a> GraphClient<'a> {
     ) -> Result<Collection<GraphRelationshipDescriptor>> {
         let suffix = format!("relationships/{}", relationship);
         let url = Self::build_graph_url(graph_id, &suffix, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get a relationship iterator for pagination

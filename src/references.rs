@@ -138,7 +138,7 @@ impl<'a> ReferencesClient<'a> {
         // Remove trailing '&' or '?'
         url.pop();
 
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a reference
@@ -169,7 +169,7 @@ impl<'a> ReferencesClient<'a> {
         // Remove trailing '&' or '?'
         url.pop();
 
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

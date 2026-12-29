@@ -231,7 +231,9 @@ impl PortsClient<'_> {
         let endpoint = info(host, port)
             .raw_segment("relationships")
             .segment(relationship);
-        self.client.get(&page(endpoint, limit, cursor)).await
+        self.client
+            .get_related(&page(endpoint, limit, cursor))
+            .await
     }
 
     /// Get one scan by the time it ran, in seconds UTC.
@@ -266,7 +268,9 @@ impl PortsClient<'_> {
         let endpoint = analysis(host, port, date)
             .raw_segment("relationships")
             .segment(relationship);
-        self.client.get(&page(endpoint, limit, cursor)).await
+        self.client
+            .get_related(&page(endpoint, limit, cursor))
+            .await
     }
 
     /// Get the products found on an IP address and the vulnerabilities that affect them.

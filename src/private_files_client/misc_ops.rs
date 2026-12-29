@@ -35,7 +35,7 @@ impl<'a> PrivateFilesClient<'a> {
             relationship
         );
         let url = Self::build_paginated_url(&base_path, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a private file
@@ -60,7 +60,7 @@ impl<'a> PrivateFilesClient<'a> {
             relationship
         );
         let url = Self::build_paginated_url(&base_path, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     // Comments operations

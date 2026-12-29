@@ -32,7 +32,7 @@ impl<'a> FileBehaviourClient<'a> {
         T: for<'de> Deserialize<'de>,
     {
         let url = FileBehaviour::relationship_objects_url(sandbox_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a behaviour report
@@ -42,7 +42,7 @@ impl<'a> FileBehaviourClient<'a> {
         relationship: &str,
     ) -> Result<Collection<serde_json::Value>> {
         let url = FileBehaviour::relationships_url(sandbox_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship iterator for paginated results

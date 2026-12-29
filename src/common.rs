@@ -356,7 +356,7 @@ impl RelationshipOperations for BaseResourceClient {
         T: for<'de> Deserialize<'de> + Send,
     {
         let url = Self::build_relationship_url(resource_type, resource_id, relationship, false);
-        client.get(&url).await
+        client.get_related(&url).await
     }
 
     async fn get_relationship_with_limit_impl<T>(
@@ -376,7 +376,7 @@ impl RelationshipOperations for BaseResourceClient {
             relationship,
             &format!("limit={}", limit),
         );
-        client.get(&url).await
+        client.get_related(&url).await
     }
 
     async fn get_relationship_descriptors_impl(
@@ -387,7 +387,7 @@ impl RelationshipOperations for BaseResourceClient {
         relationship: &str,
     ) -> crate::Result<crate::Collection<crate::objects::ObjectDescriptor>> {
         let url = Self::build_relationship_url(resource_type, resource_id, relationship, true);
-        client.get(&url).await
+        client.get_related(&url).await
     }
 
     async fn get_relationship_descriptors_with_limit_impl(
@@ -400,7 +400,7 @@ impl RelationshipOperations for BaseResourceClient {
     ) -> crate::Result<crate::Collection<crate::objects::ObjectDescriptor>> {
         let base_url = Self::build_relationship_url(resource_type, resource_id, relationship, true);
         let url = format!("{}?limit={}", base_url, limit);
-        client.get(&url).await
+        client.get_related(&url).await
     }
 }
 

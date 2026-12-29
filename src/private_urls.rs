@@ -136,7 +136,7 @@ impl PrivateUrlsClient {
             endpoint.push_str(&params.join("&"));
         }
 
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     fn access_list(url_id: &str, role: AccessRole) -> String {
