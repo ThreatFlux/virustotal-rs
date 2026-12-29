@@ -13,6 +13,8 @@ mod envelopes;
 mod graphs;
 #[path = "current_api/groups.rs"]
 mod groups;
+#[path = "current_api/ports.rs"]
+mod ports;
 #[path = "current_api/reports.rs"]
 mod reports;
 #[path = "current_api/requests.rs"]

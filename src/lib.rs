@@ -63,16 +63,19 @@ pub mod objects;
 pub mod operations;
 mod pagination;
 pub mod popular_threat_categories;
+pub mod ports;
 pub mod private_files;
 pub mod private_files_client;
 pub mod private_urls;
 pub mod rate_limit;
 pub mod references;
+pub mod resolutions;
 pub mod retrohunt;
 pub mod saved_searches;
 pub mod search;
 pub mod sharing;
 pub mod sigma_rules;
+pub mod submissions;
 pub mod threat_actors;
 pub mod url_utils;
 pub mod urls;
@@ -164,6 +167,7 @@ pub use metadata::{EngineInfo, Metadata, MetadataResponse, RelationshipInfo};
 pub use objects::{Collection, CollectionIterator, Object, ObjectResponse};
 pub use operations::{Operation, OperationsClient};
 pub use popular_threat_categories::{PopularThreatCategoriesResponse, ThreatCategory};
+pub use ports::{PortAnalysis, PortInfo, PortsClient, ScanningTechnology};
 pub use private_files::{
     AnalysisStats, CreatePrivateZipData, CreatePrivateZipRequest, DroppedFile, EngineResult,
     FileInfo, PrivateAnalysis, PrivateAnalysisMeta, PrivateAnalysisResponse, PrivateFile,
@@ -176,6 +180,7 @@ pub use private_urls::{
     PrivateUrlScanResponse, PrivateUrlsClient, Votes,
 };
 pub use references::{CreateReferenceRequest, Reference, ReferencesClient};
+pub use resolutions::{Resolution, ResolutionsClient};
 pub use retrohunt::{
     Corpus, CreateRetrohuntJobRequest, JobStatus, MatchingFileContext, RetrohuntClient,
     RetrohuntJob, RetrohuntMatchingFile, TimeRange,
@@ -187,6 +192,7 @@ pub use search::{
 };
 pub use sharing::{AccessContext, AccessRole};
 pub use sigma_rules::{SigmaRule, SigmaRuleResponse, SigmaRulesClient};
+pub use submissions::{Submission, SubmissionsClient};
 pub use threat_actors::{RelationshipOrder, ThreatActor, ThreatActorOrder, ThreatActorsClient};
 pub use url_utils::{
     EndpointBuilder, Endpoints, QueryBuilder, VT_API_BASE, VirusTotalUrlBuilder,
