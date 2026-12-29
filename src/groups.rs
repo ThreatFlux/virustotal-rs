@@ -77,7 +77,9 @@ impl GroupsClient {
     ) -> String {
         format!(
             "groups/{}/relationships/{}/{}",
-            group_id, relationship, user_id
+            urlencoding::encode(group_id),
+            relationship,
+            urlencoding::encode(user_id)
         )
     }
 
@@ -184,6 +186,9 @@ impl GroupsClient {
 
     /// Check if a user is a group admin
     ///
+    /// Returns the answer VirusTotal gives. A request that fails is an error, never
+    /// `false` or `true`, so treat an error as "unknown" in an access decision.
+    ///
     /// # Arguments
     /// * `id` - Group ID
     /// * `user_id` - User ID to check
@@ -199,10 +204,8 @@ impl GroupsClient {
     /// ```
     pub async fn is_administrator(&self, id: &str, user_id: &str) -> Result<bool> {
         let endpoint = self.build_user_relationship_endpoint(id, "administrators", user_id);
-        match self.client.get::<serde_json::Value>(&endpoint).await {
-            Ok(_) => Ok(true),
-            Err(_) => Ok(false),
-        }
+        let response: MembershipCheck = self.client.get(&endpoint).await?;
+        Ok(response.data)
     }
 
     /// Revoke group admin permissions from a user
@@ -248,6 +251,9 @@ impl GroupsClient {
 
     /// Check if a user is a group member
     ///
+    /// Returns the answer VirusTotal gives. A request that fails is an error, never
+    /// `false` or `true`, so treat an error as "unknown" in an access decision.
+    ///
     /// # Arguments
     /// * `id` - Group ID
     /// * `user_id` - User ID to check
@@ -263,10 +269,8 @@ impl GroupsClient {
     /// ```
     pub async fn is_member(&self, id: &str, user_id: &str) -> Result<bool> {
         let endpoint = self.build_user_relationship_endpoint(id, "users", user_id);
-        match self.client.get::<MembershipCheck>(&endpoint).await {
-            Ok(response) => Ok(response.data),
-            Err(_) => Ok(false),
-        }
+        let response: MembershipCheck = self.client.get(&endpoint).await?;
+        Ok(response.data)
     }
 
     /// Remove a user from a group

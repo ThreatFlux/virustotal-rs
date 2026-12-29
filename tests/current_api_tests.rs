@@ -7,6 +7,8 @@ use wiremock::MockServer;
 mod analyses;
 #[path = "current_api/envelopes.rs"]
 mod envelopes;
+#[path = "current_api/groups.rs"]
+mod groups;
 #[path = "current_api/search_urls.rs"]
 mod search_urls;
 
