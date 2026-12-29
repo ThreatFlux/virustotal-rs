@@ -83,12 +83,13 @@ async fn private_scans_say_how_they_are_shared() {
 #[tokio::test]
 async fn private_analyses_and_behaviors_have_relationships() {
     let server = MockServer::start().await;
-    let related = json!({"data": [{"id": "abc", "type": "private_file"}]});
+    // These point to one object, so the reply holds it without a list.
+    let related = json!({"data": {"id": "abc", "type": "private_file"}});
     for endpoint in [
-        "private/analyses/a-1/file_behaviours",
+        "private/analyses/a-1/submitter",
         "private/analyses/a-1/relationships/item",
-        "private/file_behaviours/s-1/contacted_ips",
-        "private/file_behaviours/s-1/relationships/contacted_ips",
+        "private/file_behaviours/s-1/file",
+        "private/file_behaviours/s-1/relationships/file",
     ] {
         Mock::given(method("GET"))
             .and(path(format!("/api/v3/{endpoint}")))
@@ -111,12 +112,12 @@ async fn private_analyses_and_behaviors_have_relationships() {
     let client = client(&server);
     let files = client.private_files();
     let (limit, cursor) = (Some(5), Some("a+b"));
-    let name = "file_behaviours";
+    let name = "submitter";
     let found = files.get_analysis_relationship::<Value>("a-1", name, limit, cursor);
     assert_eq!(found.await.unwrap().data[0]["id"], "abc");
     let found = files.get_analysis_relationship_descriptors("a-1", "item", limit, cursor);
     assert_eq!(found.await.unwrap().data[0].id, "abc");
-    let name = "contacted_ips";
+    let name = "file";
     let found = files.get_behavior_relationship::<Value>("s-1", name, limit, cursor);
     assert_eq!(found.await.unwrap().data.len(), 1);
     let found = files.get_behavior_relationship_descriptors("s-1", name, limit, cursor);
@@ -177,9 +178,12 @@ async fn saved_searches_are_created_changed_and_deleted() {
 
     let client = client(&server);
     let searches = client.saved_searches();
-    let new = NewSavedSearch::new("Fresh droppers", "entity:file tag:dropper fs:7d+")
-        .description("Seen this week")
-        .tag("dropper");
+    let new = NewSavedSearch::new(
+        "Fresh droppers",
+        "Seen this week",
+        "entity:file tag:dropper fs:7d+",
+    )
+    .tag("dropper");
     let created = searches.create(&new).await.unwrap();
     assert_eq!(created.object.id, "1a2b");
     let changes = SavedSearchUpdate {
@@ -213,7 +217,7 @@ async fn saved_searches_are_listed_and_shared() {
     expect_access_change(&server, "POST", &format!("{access}/viewers")).await;
     expect_access_change(&server, "DELETE", &format!("{access}/editors")).await;
     let editors = json!({"data": [{"id": "ana", "type": "user"}]});
-    for list in ["editors", "relationships/editors"] {
+    for list in ["editors", "relationship/editors"] {
         Mock::given(method("GET"))
             .and(path(format!("/api/v3/saved_searches/1a2b/{list}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(&editors))

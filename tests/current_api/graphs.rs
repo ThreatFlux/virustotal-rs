@@ -160,7 +160,8 @@ async fn a_new_graph_sends_its_contents_and_stays_private() {
 async fn updates_send_private_and_read_the_graph_back() {
     let server = MockServer::start().await;
     let sent = json!({"data": {"type": "graph", "id": "g1", "attributes": {"private": false}}});
-    let reply = json!({"data": {"type": "graph", "id": "g1", "attributes": {
+    // The documented reply has no id.
+    let reply = json!({"data": {"type": "graph", "attributes": {
         "private": false,
         "last_modified_date": 1599117623,
         "views_count": 12,
@@ -183,7 +184,9 @@ async fn updates_send_private_and_read_the_graph_back() {
     let request =
         UpdateGraphRequest::new("g1".to_string()).with_visibility(GraphVisibility::Public);
     let updated = client(&server).graphs().update_graph("g1", &request).await;
-    let graph = updated.unwrap().object.attributes;
+    let updated = updated.unwrap().object;
+    assert_eq!(updated.id, "g1");
+    let graph = updated.attributes;
     assert_eq!(graph.private, Some(false));
     assert_eq!(graph.modification_date, Some(1599117623));
     assert_eq!(graph.nodes.unwrap()[1].fy, Some(4.4));

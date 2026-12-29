@@ -121,3 +121,12 @@ async fn code_insight_explains_code() {
     let text = insight.analyse_with_history(code, CodeType::Disassembled, &history);
     assert_eq!(text.await.unwrap(), "Sets EAX to zero.");
 }
+
+#[test]
+fn a_verdict_without_its_wrapper_still_decodes() {
+    let bare = json!({"verdict": "VERDICT_BENIGN", "threat_score": 80, "severity": {}});
+    let bare: GtiAssessment = serde_json::from_value(bare).unwrap();
+    assert_eq!(bare.verdict(), Some("VERDICT_BENIGN"));
+    assert_eq!(bare.threat_score(), Some(80.0));
+    assert_eq!(bare.severity(), None);
+}

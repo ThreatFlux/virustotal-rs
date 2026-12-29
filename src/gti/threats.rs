@@ -6,7 +6,6 @@
 use super::{GtiClient, collection_path, query};
 use crate::objects::{Collection, Object, unwrap_object};
 use crate::{Error, Result};
-use reqwest::header::CONTENT_TYPE;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -436,16 +435,13 @@ impl ReportsClient<'_> {
     /// Google documents both the file and a signed address as the reply, so expect either.
     pub async fn download_pdf(&self, id: &str) -> Result<ReportPdf> {
         let endpoint = format!("{}/download_report", collection_path(id)?);
-        let response = self.gti.0.gti_page(&endpoint).await?;
-        let kind = response.headers().get(CONTENT_TYPE);
-        let is_json = kind.is_some_and(|kind| kind.as_bytes().starts_with(b"application/json"));
-        let body = super::read_body(response, 64).await?;
-        // A PDF starts with %PDF, whatever the content type says.
-        if is_json && !body.starts_with(b"%PDF") {
-            let reply: super::SignedUrl = serde_json::from_slice(&body)?;
-            return Ok(ReportPdf::Url(reply.data));
+        let body = self.gti.bytes(&endpoint).await?;
+        // Both are documented as application/pdf, so only the content tells.
+        if body.starts_with(b"%PDF") {
+            return Ok(ReportPdf::File(body));
         }
-        Ok(ReportPdf::File(body))
+        let reply: super::SignedUrl = serde_json::from_slice(&body)?;
+        Ok(ReportPdf::Url(reply.data))
     }
 }
 
@@ -501,7 +497,8 @@ impl GtiClient {
     /// Get your subscription to a threat, or `None` if you have none.
     pub async fn get_subscription(&self, id: &str) -> Result<Option<SubscriptionPreferences>> {
         let reply: Value = self.0.get(&Self::subscription(id)?).await?;
-        if reply["meta"]["count"] == json!(0) {
+        // Documented as a boolean that is 0 or 1.
+        if [json!(0), json!(false)].contains(&reply["meta"]["count"]) {
             return Ok(None);
         }
         let mut data = unwrap_object(reply);

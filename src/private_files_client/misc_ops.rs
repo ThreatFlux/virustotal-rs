@@ -185,7 +185,8 @@ impl<'a> PrivateFilesClient<'a> {
 
         let start_time = Instant::now();
         let max_duration = Duration::from_secs(max_wait_minutes * 60);
-        let poll_interval = Duration::from_secs(poll_interval_seconds);
+        // An interval of zero would ask without a pause.
+        let poll_interval = Duration::from_secs(poll_interval_seconds.max(1));
 
         loop {
             let status = self.get_zip_status(zip_file_id).await?;

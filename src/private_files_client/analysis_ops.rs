@@ -71,7 +71,7 @@ impl<'a> PrivateFilesClient<'a> {
             urlencoding::encode(relationship)
         );
         self.client
-            .get(&Self::build_paginated_url(&base, limit, cursor))
+            .get_related(&Self::build_paginated_url(&base, limit, cursor))
             .await
     }
 
@@ -89,7 +89,7 @@ impl<'a> PrivateFilesClient<'a> {
             urlencoding::encode(relationship)
         );
         self.client
-            .get(&Self::build_paginated_url(&base, limit, cursor))
+            .get_related(&Self::build_paginated_url(&base, limit, cursor))
             .await
     }
 }

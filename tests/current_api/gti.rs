@@ -332,7 +332,8 @@ async fn a_report_pdf_is_a_file_or_an_address() {
     expect(&server, "GET", endpoint, Value::Null, pdf).await;
     let address = json!({"data": "https://storage.example/r.pdf?sig=1"});
     let endpoint = "collections/address/download_report";
-    expect(&server, "GET", endpoint, Value::Null, ok(address)).await;
+    let address = ResponseTemplate::new(200).set_body_raw(address.to_string(), "application/pdf");
+    expect(&server, "GET", endpoint, Value::Null, address).await;
 
     let gti = gti(&server);
     let file = gti.reports().download_pdf("file").await.unwrap();
@@ -414,7 +415,7 @@ async fn threats_have_techniques_and_subscriptions() {
     }}});
     expect(&server, "POST", endpoint, body, ok(json!({}))).await;
     expect(&server, "DELETE", endpoint, Value::Null, ok(json!({}))).await;
-    let inactive = json!({"meta": {"count": 0}, "data": {}});
+    let inactive = json!({"meta": {"count": false}, "data": {"attributes": {"daily_email": true}}});
     let endpoint = "collections/report--2/subscription_preferences";
     expect(&server, "GET", endpoint, Value::Null, ok(inactive)).await;
 

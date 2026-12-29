@@ -13,8 +13,7 @@ use std::collections::HashMap;
 
 /// What a group member or service account may do.
 ///
-/// Users can be given the first two. The licence decides which of the others a service
-/// account can have.
+/// The group's licence decides which roles it can give.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GroupRole {
     #[serde(rename = "USER_ROLE_GROUP_ADMIN")]
@@ -115,6 +114,9 @@ impl MemberUpdate {
 pub struct ServiceAccount {
     #[serde(flatten)]
     pub object: Object<ServiceAccountAttributes>,
+    /// What the account is in its group, such as its `roles`
+    #[serde(default)]
+    pub context_attributes: HashMap<String, Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -177,12 +179,21 @@ pub struct QuotaConsumersQuery {
 }
 
 /// A group member with the amount they used.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct QuotaConsumer {
     #[serde(flatten)]
-    pub object: Object<HashMap<String, Value>>,
+    pub object: Object<QuotaConsumerAttributes>,
     #[serde(default)]
     pub context_attributes: QuotaConsumption,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct QuotaConsumerAttributes {
+    /// Only there if you are that user. Debug output hides it.
+    #[serde(default, deserialize_with = "api_key")]
+    pub apikey: Option<ApiKey>,
+    #[serde(flatten)]
+    pub additional_attributes: HashMap<String, Value>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -251,8 +262,9 @@ impl GroupsClient {
 
     /// Create service accounts. Each id must be new in the group.
     ///
-    /// Read them back with [`get_service_accounts`](Self::get_service_accounts), which
-    /// also shows their API keys.
+    /// VirusTotal puts the group's id in front, so `bot` in the group `soc` becomes
+    /// `soc_bot`. Read the accounts back with
+    /// [`get_service_accounts`](Self::get_service_accounts), which also shows their API keys.
     pub async fn create_service_accounts(&self, group_id: &str, ids: &[&str]) -> Result<()> {
         if ids.is_empty() {
             return Err(Error::bad_request("Name at least one service account"));
@@ -267,7 +279,8 @@ impl GroupsClient {
         self.client().post_no_content(&endpoint, &body).await
     }
 
-    /// Change the roles or the daily API allowance of service accounts.
+    /// Change the roles or the daily API allowance of service accounts, by their full id,
+    /// such as `soc_bot`.
     ///
     /// The API can only replace the roles of a service account, so an update made with
     /// [`MemberUpdate::add_roles`] or [`MemberUpdate::remove_roles`] is refused here.

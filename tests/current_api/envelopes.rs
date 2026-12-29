@@ -294,3 +294,33 @@ async fn failed_writes_still_return_the_api_error() {
     let result = client(&server).retrohunt().abort_job("u-1").await;
     assert!(matches!(result, Err(Error::Forbidden)));
 }
+
+#[tokio::test]
+async fn a_vote_without_a_link_is_still_a_vote() {
+    let server = MockServer::start().await;
+    let vote = json!({"data": {
+        "type": "vote", "id": "i-192.0.2.7-1", "links": {"self": null},
+        "attributes": {"date": 1766000000, "value": 1, "verdict": "malicious"}
+    }});
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(vote))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    let ips = client.ip_addresses();
+    let vote = ips.add_vote("192.0.2.7", VoteVerdict::Malicious).await;
+    vote.unwrap();
+    let vote = client.urls().add_vote("u1", VoteVerdict::Malicious).await;
+    vote.unwrap();
+}
+
+#[test]
+fn objects_without_attributes_or_related_objects_decode() {
+    type Loose = virustotal_rs::objects::Object<Option<Vec<String>>>;
+    let bare: Loose = serde_json::from_value(json!({"type": "x", "id": "1"})).unwrap();
+    assert!(bare.attributes.is_none());
+    let orphan = json!({"type": "x", "id": "1", "relationships": {"user": {"data": null}}});
+    let orphan: Loose = serde_json::from_value(orphan).unwrap();
+    assert!(orphan.relationships.unwrap().contains_key("user"));
+}

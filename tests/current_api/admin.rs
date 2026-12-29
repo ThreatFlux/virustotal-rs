@@ -69,7 +69,7 @@ async fn a_group_shows_who_used_its_quota_and_what_admins_did() {
         .and(query_param("order", "desc"))
         .and(query_param("period", "2026-12"))
         .respond_with(ok(json!({"data": [{
-            "id": "ana", "type": "user", "attributes": {"first_name": "Ana"},
+            "id": "ana", "type": "user", "attributes": {"apikey": "secret-key"},
             "context_attributes": {"quota_consumed_from_group": 512}
         }, {
             "id": "bo", "type": "user", "context_attributes": {"quota_consumed_from_group": 0}
@@ -108,6 +108,8 @@ async fn a_group_shows_who_used_its_quota_and_what_admins_did() {
         consumer.context_attributes.quota_consumed_from_group
     };
     assert_eq!((used(0), used(1)), (512, 0));
+    assert!(consumers[0].object.attributes.apikey.is_some());
+    assert!(!format!("{consumers:?}").contains("secret-key"));
 
     let filter = Some("action:ADD_GROUP_USER");
     let log = groups.get_activity_log("soc", filter, Some(99), None).await;
@@ -177,6 +179,7 @@ async fn service_account_keys_stay_out_of_debug_output() {
     let list = "/api/v3/groups/soc/relationships/service_accounts";
     let account = json!({
         "id": "soc_bot", "type": "service_account",
+        "context_attributes": {"roles": ["USER_ROLE_FILE_UPLOADS"]},
         "attributes": {
             "apikey": "secret-key", "first_name": "bot", "status": "active",
             "user_since": 1766000000, "reputation": 1, "quotas": {}, "privileges": {}
@@ -211,6 +214,8 @@ async fn service_account_keys_stay_out_of_debug_output() {
     for account in [&accounts.data[0], &account] {
         let key = account.object.attributes.apikey.as_ref().unwrap();
         assert_eq!(key.as_str(), "secret-key");
+        let roles = &account.context_attributes["roles"];
+        assert_eq!(roles[0], "USER_ROLE_FILE_UPLOADS");
         assert!(!format!("{account:?}").contains("secret-key"));
     }
 }

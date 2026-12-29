@@ -1,6 +1,6 @@
 use crate::auth::{ApiKey, ApiTier};
 use crate::error::{ApiErrorResponse, Error, Result};
-use crate::objects::unwrap_object;
+use crate::objects::{Collection, unwrap_object};
 use crate::rate_limit::RateLimiter;
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{Client as ReqwestClient, Method, RequestBuilder, Response};
@@ -216,6 +216,23 @@ impl Client {
         Ok(serde_json::from_value(unwrap_object(reply))?)
     }
 
+    /// Get the objects of a relationship. A relationship to one object holds that object
+    /// instead of a list, or `null`.
+    pub(crate) async fn get_related<T>(&self, endpoint: &str) -> Result<Collection<T>>
+    where
+        T: DeserializeOwned,
+    {
+        let mut reply: serde_json::Value = self.get(endpoint).await?;
+        if let Some(data) = reply.get_mut("data") {
+            *data = match data.take() {
+                serde_json::Value::Null => serde_json::json!([]),
+                one @ serde_json::Value::Object(_) => serde_json::json!([one]),
+                many => many,
+            };
+        }
+        Ok(serde_json::from_value(reply)?)
+    }
+
     /// Post a body and take the object in the reply out of its `data` envelope.
     pub(crate) async fn post_object<B, T>(&self, endpoint: &str, body: &B) -> Result<T>
     where
@@ -289,21 +306,28 @@ impl Client {
         }
     }
 
-    /// Delete with an extra header and read the object that the API answers with.
+    /// Delete with an extra header and read the object that the API answers with, if any.
     pub(crate) async fn delete_object_with_header<T>(
         &self,
         endpoint: &str,
         header_name: &str,
         header_value: &str,
-    ) -> Result<T>
+    ) -> Result<Option<T>>
     where
         T: DeserializeOwned,
     {
         let response = self
             .send_delete_with_header(endpoint, header_name, header_value)
             .await?;
-        let reply = self.parse_response(response).await?;
-        Ok(serde_json::from_value(unwrap_object(reply))?)
+        if !response.status().is_success() {
+            return self.handle_error_response(response).await;
+        }
+        let text = response.text().await?;
+        if text.trim().is_empty() {
+            return Ok(None);
+        }
+        let reply = serde_json::from_str(&text)?;
+        Ok(Some(serde_json::from_value(unwrap_object(reply))?))
     }
 
     async fn send_delete_with_header(

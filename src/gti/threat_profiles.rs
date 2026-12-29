@@ -82,6 +82,7 @@ pub struct RecommendationConfig {
 pub struct ThreatProfileUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Replaces every interest, so send the ones to keep too
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interests: Option<Interests>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -298,7 +299,7 @@ impl ThreatProfilesClient<'_> {
         let endpoint = profile(id)
             .raw_segment("relationships")
             .segment(relationship);
-        self.gti.0.get(&page(endpoint, limit, cursor)).await
+        self.gti.0.get_related(&page(endpoint, limit, cursor)).await
     }
 
     /// Get the threats linked to a profile, and why each one is.

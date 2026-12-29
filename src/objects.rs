@@ -1,4 +1,5 @@
-use serde::de::value::MapDeserializer;
+use crate::common::null_as_default;
+use serde::de::{Visitor, value::MapDeserializer};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -40,7 +41,7 @@ where
         let wire = Wire::<T>::deserialize(deserializer)?;
         let attributes = match wire.attributes {
             Some(attributes) => attributes,
-            None => T::deserialize(MapDeserializer::new(std::iter::empty::<(&str, &str)>()))?,
+            None => T::deserialize(NoAttributes(PhantomData))?,
         };
         Ok(Self {
             object_type: wire.object_type,
@@ -49,6 +50,27 @@ where
             attributes,
             relationships: wire.relationships,
         })
+    }
+}
+
+/// Stands for missing attributes: `None` for an optional type, else an empty map.
+struct NoAttributes<E>(PhantomData<E>);
+
+impl<'de, E: serde::de::Error> Deserializer<'de> for NoAttributes<E> {
+    type Error = E;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
+        visitor.visit_map(MapDeserializer::new(std::iter::empty::<(&str, &str)>()))
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
+        visitor.visit_none()
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        unit unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier
+        ignored_any
     }
 }
 
@@ -82,7 +104,8 @@ pub(crate) fn unwrap_object(value: Value) -> Value {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Links {
-    #[serde(rename = "self")]
+    /// Empty when the API sends no link
+    #[serde(rename = "self", default, deserialize_with = "null_as_default")]
     pub self_link: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
@@ -106,6 +129,8 @@ pub struct OneToOneRelationship {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OneToManyRelationship {
+    /// Empty when the API sends `null` for an object that doesn't exist
+    #[serde(deserialize_with = "null_as_default")]
     pub data: Vec<ObjectDescriptorOrError>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<CollectionMeta>,

@@ -193,3 +193,16 @@ async fn ruleset_relationships_return_full_objects() {
         .await;
     assert_eq!(editors.unwrap().data[0]["id"], "dinesh");
 }
+
+#[tokio::test]
+async fn deleting_all_rulesets_may_answer_with_nothing() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/v3/intelligence/hunting_rulesets"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let livehunt = client(&server);
+    let started = livehunt.livehunt().delete_all_rulesets("hendricks").await;
+    assert!(started.unwrap().id.is_none());
+}

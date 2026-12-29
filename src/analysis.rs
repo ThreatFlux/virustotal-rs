@@ -40,6 +40,9 @@ pub enum AnalysisStatus {
     #[serde(rename = "in-progress", alias = "inprogress")]
     InProgress,
     Completed,
+    /// A status this version doesn't know yet
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -57,10 +57,30 @@ pub struct GtiAssessment {
 }
 
 /// A value of a [`GtiAssessment`].
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct GtiValue<T> {
-    #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<T>,
+}
+
+/// The reference shows `{"value": 80}` in its examples and `80` in its field list.
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for GtiValue<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire<T> {
+            Wrapped {
+                #[serde(default = "Option::default")]
+                value: Option<T>,
+            },
+            Bare(T),
+        }
+        let value = match Wire::deserialize(deserializer)? {
+            Wire::Wrapped { value } => value,
+            Wire::Bare(value) => Some(value),
+        };
+        Ok(Self { value })
+    }
 }
 
 impl GtiAssessment {

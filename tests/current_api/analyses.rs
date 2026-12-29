@@ -307,3 +307,9 @@ async fn dropped_polling_future_does_not_spawn_later_requests() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert_eq!(count.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn a_new_analysis_status_does_not_lose_the_analysis() {
+    let status: AnalysisStatus = serde_json::from_value(json!("rescheduled")).unwrap();
+    assert_eq!(status, AnalysisStatus::Unknown);
+}

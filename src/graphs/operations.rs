@@ -1,6 +1,6 @@
 use super::types::*;
 use crate::comments::Comment;
-use crate::objects::{Collection, CollectionIterator};
+use crate::objects::{Collection, CollectionIterator, unwrap_object};
 use crate::sharing::{self, AccessRole};
 use crate::{Client, Result};
 use serde_json::{Value, json};
@@ -110,9 +110,13 @@ impl<'a> GraphClient<'a> {
         request: &UpdateGraphRequest,
     ) -> Result<Graph> {
         let url = format!("graphs/{}", urlencoding::encode(graph_id));
-        self.client
-            .patch_object(&url, &documented_body(request)?)
-            .await
+        let reply = self.client.patch(&url, &documented_body(request)?).await?;
+        let mut graph: Value = unwrap_object(reply);
+        // The documented reply leaves the id out.
+        if graph.is_object() && graph["id"].is_null() {
+            graph["id"] = graph_id.into();
+        }
+        Ok(serde_json::from_value(graph)?)
     }
 
     /// Delete a graph

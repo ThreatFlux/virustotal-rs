@@ -52,28 +52,26 @@ pub struct SavedSearchAttributes {
 #[derive(Debug, Clone, Serialize)]
 pub struct NewSavedSearch {
     name: String,
+    description: String,
     search_query: String,
     private: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tags: Vec<String>,
 }
 
 impl NewSavedSearch {
-    pub fn new(name: impl Into<String>, search_query: impl Into<String>) -> Self {
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        search_query: impl Into<String>,
+    ) -> Self {
         Self {
             name: name.into(),
+            description: description.into(),
             search_query: search_query.into(),
             private: true,
-            description: None,
             tags: Vec::new(),
         }
-    }
-
-    pub fn description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
-        self
     }
 
     pub fn tag(mut self, tag: impl Into<String>) -> Self {
@@ -172,7 +170,7 @@ impl SavedSearchesClient<'_> {
         self.client.delete(&saved_search(id).build()).await
     }
 
-    // Unlike other resources, these two operations are documented under `relationship`,
+    // Unlike other resources, a saved search has its lists of ids under `relationship`,
     // not `relationships`.
     fn access_list(id: &str, role: AccessRole) -> String {
         saved_search(id)
@@ -201,8 +199,8 @@ impl SavedSearchesClient<'_> {
         sharing::revoke(self.client, &Self::access_list(id, role), who).await
     }
 
-    /// Get the users and groups that a search is shared with. Only the owner and the
-    /// editors can see them.
+    /// Get the `owner`, `editors`, or `viewers` of a search. Only the owner and the editors
+    /// can see whom it is shared with.
     pub async fn get_relationship<T: DeserializeOwned>(
         &self,
         id: &str,
@@ -215,7 +213,7 @@ impl SavedSearchesClient<'_> {
             .query_opt("limit", limit.map(|limit| limit.min(40))) // Max 40
             .query_opt("cursor", cursor)
             .build();
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get only the ids of the objects related to a search.
@@ -226,13 +224,13 @@ impl SavedSearchesClient<'_> {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> Result<Collection<ObjectDescriptor>> {
-        let relationship = format!("relationships/{}", urlencoding::encode(relationship));
         let endpoint = saved_search(id)
-            .raw_segment(&relationship)
+            .raw_segment("relationship")
+            .segment(relationship)
             .query_opt("limit", limit.map(|limit| limit.min(40))) // Max 40
             .query_opt("cursor", cursor)
             .build();
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 }
 
