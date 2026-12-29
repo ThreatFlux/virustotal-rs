@@ -30,7 +30,7 @@ against payloads shaped as the references show them.
   over 32 MB, report types, graph sharing, query encoding, and the MCP server.
 - **Added:** private-scan sharing, saved searches, ports and services, GTI verdicts,
   Code Insight, usage and group administration, threat profiles, reports,
-  vulnerabilities, and bulk indicator summaries.
+  vulnerabilities, bulk indicator summaries, and URL screenshots, pages, and content.
 - **Still out of scope:** the products listed under
   [coverage boundaries](api-coverage.md#coverage-boundaries), and MCP resources,
   prompts, and structured tool output.

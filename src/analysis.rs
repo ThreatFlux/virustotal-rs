@@ -3,7 +3,9 @@ use crate::objects::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod content;
 mod current;
+pub use content::{ContentPreview, ContentPreviewMeta, ContentString};
 pub use current::{
     AnalysisClient, AnalysisEngineResult, AnalysisPollOptions, AnalysisReport,
     AnalysisReportAttributes,

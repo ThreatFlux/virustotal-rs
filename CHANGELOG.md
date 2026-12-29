@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `saved_searches()`: list, create, change, delete, and share saved Intelligence searches.
 - `ports()`: ports, services, scan history, and products found on a host. `resolutions()` and `submissions()` read those objects by id.
 - `ClientBuilder::tool()` and `Client::with_tool()` name your integration on every request, which GTI needs before it adds a verdict. File, URL, domain, and IP address reports have a typed `gti_assessment`, and files have `crowdsourced_ai_results`.
+- `urls()` and `analyses()`: signed addresses for the screenshot and page of a URL analysis, and `analyses()` reads the strings and content that it downloaded.
 - `code_insight()`: an AI explanation of disassembled or decompiled code.
 - `users()` and `groups()`: API usage. `users().get_overall_quotas()`, and for group administrators quota consumers, member roles and limits, service accounts, and the activity log.
 - `gti` feature: threat profiles, reports, vulnerabilities, MITRE ATT&CK trees, subscriptions, and `summarize()` for up to 1,000 indicators.

@@ -96,7 +96,7 @@ impl Default for AnalysisPollOptions {
 
 /// Public file/URL analyses. Private scanning uses separate private endpoints.
 pub struct AnalysisClient<'a> {
-    client: &'a Client,
+    pub(super) client: &'a Client,
 }
 
 impl<'a> AnalysisClient<'a> {

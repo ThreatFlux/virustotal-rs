@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use virustotal_rs::Error;
 use virustotal_rs::analysis::{AnalysisPollOptions, AnalysisReport, AnalysisStatus};
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn report(status: &str) -> Value {
@@ -312,4 +312,61 @@ async fn dropped_polling_future_does_not_spawn_later_requests() {
 fn a_new_analysis_status_does_not_lose_the_analysis() {
     let status: AnalysisStatus = serde_json::from_value(json!("rescheduled")).unwrap();
     assert_eq!(status, AnalysisStatus::Unknown);
+}
+
+#[tokio::test]
+async fn url_analyses_give_their_screenshot_page_and_content() {
+    let server = MockServer::start().await;
+    let address = "https://storage.example/u-1.png?sig=1";
+    for endpoint in [
+        "urls/u1/screenshot_url",
+        "urls/u1/dom_url",
+        "analyses/u-1-2/screenshot_url",
+        "analyses/u-1-2/dom_url",
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/{endpoint}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": address})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/api/v3/analyses/u-1-2/content_strings"))
+        .and(query_param("limit", "40"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": [{"value": "cmd.exe", "type": "ascii"}], "meta": {"cursor": "next"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3/analyses/u-1-2/content_strings/download"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("cmd.exe\nrun"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3/analyses/u-1-2/content_preview"))
+        .and(query_param("cursor", "65536"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"data": "<html>", "meta": {"cursor": 131072}})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client = client(&server);
+    let (urls, analyses) = (client.urls(), client.analyses());
+    assert_eq!(urls.get_screenshot_url("u1").await.unwrap(), address);
+    assert_eq!(urls.get_dom_url("u1").await.unwrap(), address);
+    let screenshot = analyses.get_screenshot_url("u-1-2").await;
+    assert_eq!(screenshot.unwrap(), address);
+    assert_eq!(analyses.get_dom_url("u-1-2").await.unwrap(), address);
+    let strings = analyses.get_content_strings("u-1-2", Some(99), None).await;
+    assert_eq!(strings.unwrap().data[0].value, "cmd.exe");
+    let text = analyses.download_content_strings("u-1-2").await;
+    assert_eq!(text.unwrap(), "cmd.exe\nrun");
+    let preview = analyses.get_content_preview("u-1-2", None, Some(65_536));
+    assert_eq!(preview.await.unwrap().meta.cursor, Some(131_072));
 }

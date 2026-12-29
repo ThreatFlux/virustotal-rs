@@ -9,7 +9,7 @@ Reviewed **2026-12-29** against the published VirusTotal and Google Threat Intel
 | Area | `Client` accessor(s) | SDK surface | Typical access |
 | --- | --- | --- | --- |
 | Core intelligence | `files()`, `urls()`, `domains()`, `ip_addresses()` | Reports, scans, relationships, analyses, downloads, and iterators | Public operations plus privilege-dependent operations |
-| Analysis resources | `analyses()` | Current and legacy retrieval, single analysed item/descriptor, and finite completion polling | Public file/URL analyses; private scanning uses separate endpoints |
+| Analysis resources | `analyses()` | Current and legacy retrieval, single analysed item/descriptor, finite completion polling, and the screenshot, page, and content of URL analyses | Public file/URL analyses; private scanning uses separate endpoints |
 | Community | `comments()` | Comment retrieval, creation, and votes | API key; writes mutate remote state |
 | Search and collections | `search()`, `collections()` | Intelligence search and collection lifecycle | Some queries and writes require privileges |
 | Graphs | `graphs()` | Graph lifecycle, relationships, comments, permissions, and ownership | Privilege-dependent |

@@ -360,6 +360,24 @@ impl<'a> UrlClient<'a> {
         })
     }
 
+    /// Get a signed address for the screenshot (PNG) of the latest analysis.
+    ///
+    /// Anyone who has the address can open it for five minutes, so keep it out of logs,
+    /// and don't send your API key to it.
+    pub async fn get_screenshot_url(&self, url_id: &str) -> Result<String> {
+        let endpoint = Endpoints::url(url_id).raw_segment("screenshot_url").build();
+        let reply: crate::client::ApiResponse<String> = self.client.get(&endpoint).await?;
+        Ok(reply.data)
+    }
+
+    /// Get a signed address for the page as HTML from the latest analysis. See
+    /// [`get_screenshot_url`](Self::get_screenshot_url) on keeping it private.
+    pub async fn get_dom_url(&self, url_id: &str) -> Result<String> {
+        let endpoint = Endpoints::url(url_id).raw_segment("dom_url").build();
+        let reply: crate::client::ApiResponse<String> = self.client.get(&endpoint).await?;
+        Ok(reply.data)
+    }
+
     /// Fetch the single domain or IP network location with caller-selected typing.
     /// Use `serde_json::Value` to retain either documented object shape.
     pub async fn get_network_location<T: serde::de::DeserializeOwned>(
