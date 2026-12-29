@@ -29,11 +29,14 @@ impl AllowedOrigins {
         Ok(Self(origins.into()))
     }
 
+    /// Whether the operator listed this origin.
+    pub(super) fn lists(&self, origin: &[u8]) -> bool {
+        parse(origin).is_some_and(|url| self.0.contains(&url.origin().ascii_serialization()))
+    }
+
+    /// Whether the operator listed this origin or it is on this machine.
     pub(super) fn allows(&self, origin: &[u8]) -> bool {
-        let Some(url) = std::str::from_utf8(origin)
-            .ok()
-            .and_then(|origin| Url::parse(origin).ok())
-        else {
+        let Some(url) = parse(origin) else {
             return false;
         };
         let loopback = match url.host() {
@@ -42,9 +45,13 @@ impl AllowedOrigins {
             Some(Host::Ipv6(ip)) => ip.is_loopback(),
             None => false,
         };
-        matches!(url.scheme(), "http" | "https")
-            && (loopback || self.0.contains(&url.origin().ascii_serialization()))
+        loopback || self.lists(origin)
     }
+}
+
+fn parse(origin: &[u8]) -> Option<Url> {
+    let url = Url::parse(std::str::from_utf8(origin).ok()?).ok()?;
+    matches!(url.scheme(), "http" | "https").then_some(url)
 }
 
 #[cfg(test)]
@@ -62,6 +69,8 @@ mod tests {
             "https://app.example.com:443",
         ] {
             assert!(listed.allows(origin.as_bytes()), "{origin}");
+            let local = !origin.contains("example.com");
+            assert_eq!(listed.lists(origin.as_bytes()), !local, "{origin}");
         }
         for origin in [
             "null",

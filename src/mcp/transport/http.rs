@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use crate::mcp::auth::{JwtAuthLayer, JwtClaims, JwtConfig, JwtManager};
 #[cfg(feature = "mcp-oauth")]
 use crate::mcp::oauth::{OAuthClaims, OAuthConfig, OAuthError, OAuthState};
-#[cfg(any(feature = "mcp-jwt", feature = "mcp-oauth"))]
+#[cfg(feature = "axum")]
 use tower_http::cors::{AllowHeaders, AllowOrigin, CorsLayer};
 
 #[cfg(feature = "axum")]
@@ -156,7 +156,7 @@ fn oauth_router(
     oauth_state: OAuthState,
     origins: AllowedOrigins,
 ) -> axum::Router {
-    let app = configure_oauth_routes(server, oauth_state).layer(cors(origins.clone()));
+    let app = configure_oauth_routes(server, oauth_state).layer(local_and_listed(&origins));
     check_origin(app, origins)
 }
 
@@ -177,7 +177,7 @@ fn jwt_router(
     jwt_manager: JwtManager,
     origins: AllowedOrigins,
 ) -> axum::Router {
-    let app = configure_jwt_routes(server, jwt_manager).layer(cors(origins.clone()));
+    let app = configure_jwt_routes(server, jwt_manager).layer(local_and_listed(&origins));
     check_origin(app, origins)
 }
 
@@ -194,7 +194,11 @@ fn configure_jwt_routes(server: VtMcpServer, jwt_manager: JwtManager) -> axum::R
 #[cfg(feature = "axum")]
 /// Construct the explicitly unauthenticated MCP router.
 fn plain_router(server: VtMcpServer, origins: AllowedOrigins) -> axum::Router {
-    check_origin(configure_plain_routes(server), origins)
+    // Without a sign-in, a page on this machine isn't enough: only listed sites may read
+    // replies.
+    let listed = origins.clone();
+    let app = configure_plain_routes(server).layer(cors(move |origin| listed.lists(origin)));
+    check_origin(app, origins)
 }
 
 #[cfg(feature = "axum")]
@@ -220,12 +224,19 @@ fn check_origin(app: axum::Router, origins: AllowedOrigins) -> axum::Router {
 }
 
 #[cfg(any(feature = "mcp-jwt", feature = "mcp-oauth"))]
-/// Let allowed web pages read the replies to their requests.
-fn cors(origins: AllowedOrigins) -> CorsLayer {
+/// Let every allowed page read replies, because it still has to sign in.
+fn local_and_listed(origins: &AllowedOrigins) -> CorsLayer {
+    let origins = origins.clone();
+    cors(move |origin| origins.allows(origin))
+}
+
+#[cfg(feature = "axum")]
+/// Let some web pages read the replies to their requests.
+fn cors(may_read: impl Fn(&[u8]) -> bool + Clone + Send + Sync + 'static) -> CorsLayer {
     use axum::http::Method;
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(move |origin, _| {
-            origins.allows(origin.as_bytes())
+            may_read(origin.as_bytes())
         }))
         .allow_methods([Method::GET, Method::POST])
         .allow_headers(AllowHeaders::mirror_request())
@@ -1085,21 +1096,44 @@ mod transport_tests {
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
+    fn preflight(origin: &str) -> Request<Body> {
+        Request::builder()
+            .method("OPTIONS")
+            .uri("/")
+            .header("origin", origin)
+            .header("access-control-request-method", "POST")
+            .header("access-control-request-headers", "authorization")
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn without_a_sign_in_only_listed_pages_may_read_replies() {
+        let site = "https://app.example.com";
+        let origins = AllowedOrigins::new(&[site.to_string()]).unwrap();
+        let app = plain_router(server(), origins);
+        let allowed = app.clone().oneshot(preflight(site)).await.unwrap();
+        assert_eq!(allowed.status(), StatusCode::OK);
+        assert_eq!(allowed.headers()["access-control-allow-origin"], site);
+        let reply = post_to(app.clone(), &[("origin", site)], &list()).await;
+        assert_eq!(reply.status(), StatusCode::OK);
+        assert_eq!(reply.headers()["access-control-allow-origin"], site);
+
+        let local = app.clone().oneshot(preflight("http://localhost:6274"));
+        let local = local.await.unwrap();
+        assert!(!local.headers().contains_key("access-control-allow-origin"));
+        let other = [("origin", "https://evil.example")];
+        let refused = post_to(app.clone(), &other, &list()).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let refused = app.oneshot(preflight("https://evil.example"));
+        assert_eq!(refused.await.unwrap().status(), StatusCode::FORBIDDEN);
+    }
+
     #[cfg(feature = "mcp-jwt")]
     #[tokio::test]
     async fn only_allowed_pages_may_read_replies() {
         let manager = JwtManager::new(JwtConfig::new("fixture-signing-secret"));
         let app = jwt_router(server(), manager, AllowedOrigins::default());
-        let preflight = |origin: &str| {
-            Request::builder()
-                .method("OPTIONS")
-                .uri("/")
-                .header("origin", origin)
-                .header("access-control-request-method", "POST")
-                .header("access-control-request-headers", "authorization")
-                .body(Body::empty())
-                .unwrap()
-        };
         let local = app.clone().oneshot(preflight("http://localhost:6274"));
         let local = local.await.unwrap();
         let headers = local.headers();
