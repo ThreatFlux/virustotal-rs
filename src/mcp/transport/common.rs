@@ -151,14 +151,7 @@ fn generation(
     if let Some(version) = version
         && version != CURRENT_VERSION
     {
-        // A version from the header alone names an earlier session, which this
-        // stateless server serves without one.
-        if HANDSHAKE_VERSIONS.contains(&version) || (in_body.is_none() && version == "2025-03-26") {
-            return Ok(Generation::Handshake);
-        }
-        let mut error = RpcError::new(400, UNSUPPORTED_VERSION, "Unsupported protocol version");
-        error.data = Some(json!({"supported": supported_versions(), "requested": version}));
-        return Err(error);
+        return earlier_generation(version, in_body.is_none());
     }
     if version.is_none() && method != "server/discover" {
         return Ok(Generation::Handshake);
@@ -173,6 +166,18 @@ fn generation(
         check_headers(headers, method, params)?;
     }
     Ok(Generation::PerRequest)
+}
+
+/// Accept a version that opens with `initialize`.
+fn earlier_generation(version: &str, only_in_header: bool) -> Result<Generation, RpcError> {
+    // A version from the header alone names an earlier session, which this stateless
+    // server serves without one.
+    if HANDSHAKE_VERSIONS.contains(&version) || (only_in_header && version == "2025-03-26") {
+        return Ok(Generation::Handshake);
+    }
+    let mut error = RpcError::new(400, UNSUPPORTED_VERSION, "Unsupported protocol version");
+    error.data = Some(json!({"supported": supported_versions(), "requested": version}));
+    Err(error)
 }
 
 fn missing(key: &str) -> RpcError {

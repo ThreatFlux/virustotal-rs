@@ -361,22 +361,27 @@ def check_invalid_mode(image, platform):
 
 
 def check_stdio(image, platform):
-    """Validate startup and correlated tools-list JSON-RPC records on stdout."""
+    """Validate that stdout holds one correlated JSON-RPC reply per request and nothing else."""
     command = docker_command(image, platform, {"VIRUSTOTAL_API_KEY": "fixture-api-key", "SERVER_MODE": "stdio"})
+    initialize = {"jsonrpc": "2.0", "id": "start", "method": "initialize",
+                  "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                             "clientInfo": {"name": "container-check", "version": "1"}}}
+    notification = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    messages = "".join(json.dumps(message) + "\n" for message in (initialize, notification, REQUEST))
     # Fixed executable and argument list; no shell interprets image names or fixture data.
-    result = subprocess.run(command + ["-i", "--", image], input=json.dumps(REQUEST) + "\n",  # nosec B603, B607 # nosemgrep
+    result = subprocess.run(command + ["-i", "--", image], input=messages,  # nosec B603, B607 # nosemgrep
                             capture_output=True, text=True, timeout=20)
     try:
         responses = [json.loads(line) for line in result.stdout.splitlines() if line]
     except json.JSONDecodeError as error:
         raise RuntimeError("stdio stdout contains diagnostic text outside JSON-RPC framing") from error
     if result.returncode or len(responses) != 2:
-        raise RuntimeError("stdio must emit only its existing capabilities record and requested response")
+        raise RuntimeError("stdio must answer each request once and nothing else")
     startup, response = responses
-    if (startup.get("jsonrpc") != "2.0"
+    if (startup.get("jsonrpc") != "2.0" or startup.get("id") != initialize["id"]
             or startup.get("result", {}).get("serverInfo", {}).get("name") != "virustotal-sdk"
             or not startup.get("result", {}).get("capabilities", {}).get("tools")):
-        raise RuntimeError("stdio capabilities record is invalid")
+        raise RuntimeError("stdio did not return a valid initialize response")
     if (response.get("jsonrpc") != "2.0" or response.get("id") != REQUEST["id"]
             or not response.get("result", {}).get("tools")):
         raise RuntimeError("stdio did not return a valid correlated tools-list response")
