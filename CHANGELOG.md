@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade jsonwebtoken to 12.0.0, reject empty signing secrets during token
   operations, and remove unused serde_with and its optional Chrono lock edge.
 
+## [0.5.2] - 2026-11-12
+
+### Security
+
+These changes affect the optional MCP server only. The API client is not affected.
+
+- The JWT token route (`mcp-jwt` feature) no longer accepts the built-in `admin` and `user` demo logins. Password login now works only with `MCP_AUTH_USERNAME` and `MCP_AUTH_PASSWORD` set.
+- `mcp_server` now applies the JWT and OAuth settings from its environment in HTTP mode. Earlier versions served every request without a sign-in, even when built with `mcp-jwt` or `mcp-oauth`.
+- Starting the server with JWT no longer writes a valid admin token to the log. If you ran an earlier version with your own signing secret, change that secret after upgrading: a token that was already issued stays valid until it expires.
+
 ## [0.5.1] - 2026-10-06
 
 This is the first crates.io release since 0.4.7: v0.5.0 was published on GitHub only, so 0.5.1 also carries every 0.5.0 change listed below.
