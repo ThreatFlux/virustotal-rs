@@ -3,7 +3,8 @@
 use super::client;
 use serde_json::{Value, json};
 use virustotal_rs::{
-    CollectionOrder, GraphOrder, IocStreamOrder, LivehuntRulesetOrder, YaraRuleOrder,
+    CollectionIterator, CollectionOrder, EnhancedCollectionIterator, GraphOrder, IocStreamOrder,
+    LivehuntRulesetOrder, PaginatedIterator, YaraRuleOrder,
 };
 use wiremock::matchers::{body_string, header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -238,4 +239,31 @@ async fn a_relationship_to_one_object_reads_as_a_list_of_one() {
         .get_relationship::<Value>("abc", "owner")
         .await;
     assert!(none.unwrap().data.is_empty());
+}
+
+#[tokio::test]
+async fn iterators_read_a_relationship_to_one_object() {
+    let server = MockServer::start().await;
+    for (resource, data) in [
+        ("graphs/g1", json!({"type": "user", "id": "dinesh"})),
+        ("files/abc", Value::Null),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/{resource}/owner")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": data})))
+            .expect(2)
+            .mount(&server)
+            .await;
+    }
+    let client = client(&server);
+    let graphs = client.graphs();
+    let owner = graphs.get_graph_relationship_iterator::<Value>("g1", "owner");
+    assert_eq!(owner.collect_all().await.unwrap()[0]["id"], "dinesh");
+    let nobody = CollectionIterator::<Value>::new(&client, "files/abc/owner");
+    assert!(nobody.collect_all().await.unwrap().is_empty());
+    for (url, count) in [("graphs/g1/owner", 1), ("files/abc/owner", 0)] {
+        let mut pages = EnhancedCollectionIterator::<Value>::new(&client, url);
+        assert_eq!(pages.next_batch().await.unwrap().len(), count);
+        assert!(!pages.has_more());
+    }
 }

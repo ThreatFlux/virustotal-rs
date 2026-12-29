@@ -295,7 +295,7 @@ where
             .before_request(effective_cursor.as_deref())?;
         let url = crate::pagination::page_url(&self.url, self.cursor.as_deref(), self.limit)?;
 
-        let response: Collection<T> = self.client.get(&url).await?;
+        let response: Collection<T> = self.client.get_related(&url).await?;
 
         let items = response.data;
         let next = response
