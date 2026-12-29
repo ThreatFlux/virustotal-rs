@@ -3,8 +3,10 @@ use crate::error::{ApiErrorResponse, Error, Result};
 use crate::objects::{Collection, unwrap_object};
 use crate::rate_limit::RateLimiter;
 use reqwest::header::{HeaderMap, HeaderValue};
+use reqwest::redirect::Policy;
 use reqwest::{Client as ReqwestClient, Method, RequestBuilder, Response};
 use serde::{Serialize, de::DeserializeOwned};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use url::Url;
 
@@ -19,6 +21,10 @@ pub struct Client {
     rate_limiter: RateLimiter,
     base_url: Url,
     timeout: Duration,
+    /// Whether the caller chose the timeout
+    explicit_timeout: bool,
+    /// Built for the first upload, see [`Self::upload_client`]
+    upload_client: Arc<OnceLock<ReqwestClient>>,
     headers: HeaderMap,
     api_key_header: HeaderValue,
 }
@@ -32,7 +38,7 @@ impl Client {
             .timeout(DEFAULT_TIMEOUT)
             .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(Error::Http)?;
+            .map_err(Error::from)?;
 
         let base_url = Url::parse(BASE_URL).expect("Invalid base URL");
         let rate_limiter = RateLimiter::new(tier);
@@ -43,6 +49,8 @@ impl Client {
             rate_limiter,
             base_url,
             timeout: DEFAULT_TIMEOUT,
+            explicit_timeout: false,
+            upload_client: Arc::default(),
             headers: HeaderMap::new(),
             api_key_header,
         })
@@ -119,6 +127,7 @@ impl Client {
 
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self> {
         self.timeout = timeout;
+        self.explicit_timeout = true;
         self.rebuild_http_client()?;
         Ok(self)
     }
@@ -140,18 +149,22 @@ impl Client {
     }
 
     fn rebuild_http_client(&mut self) -> Result<()> {
-        self.http_client = ReqwestClient::builder()
+        self.http_client = self.http_client_builder().build()?;
+        self.upload_client = Arc::default();
+        Ok(())
+    }
+
+    fn http_client_builder(&self) -> reqwest::ClientBuilder {
+        ReqwestClient::builder()
             .timeout(self.timeout)
             .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
             .default_headers(self.headers.clone())
-            .build()
-            .map_err(Error::Http)?;
-        Ok(())
     }
 
     pub fn with_base_url(mut self, base_url: &str) -> Result<Self> {
         self.base_url = Url::parse(base_url)
             .map_err(|e| Error::bad_request(format!("Invalid base URL: {}", e)))?;
+        self.upload_client = Arc::default();
         Ok(self)
     }
 
@@ -194,7 +207,7 @@ impl Client {
             .header("Accept", "application/json")
             .form(form);
 
-        let response = request.send().await.map_err(Error::Http)?;
+        let response = request.send().await.map_err(Error::from)?;
         self.parse_response(response).await
     }
 
@@ -358,7 +371,7 @@ impl Client {
             .header("Accept", "application/json")
             .header(header_name, header_value);
 
-        request.send().await.map_err(Error::Http)
+        request.send().await.map_err(Error::from)
     }
 
     pub async fn patch<B, T>(&self, endpoint: &str, body: &B) -> Result<T>
@@ -385,7 +398,7 @@ impl Client {
     pub async fn get_raw(&self, endpoint: &str) -> Result<String> {
         let response = self.request_raw(Method::GET, endpoint).await?;
         if response.status().is_success() {
-            response.text().await.map_err(Error::Http)
+            response.text().await.map_err(Error::from)
         } else {
             self.handle_error_response(response).await
         }
@@ -397,7 +410,7 @@ impl Client {
             response
                 .bytes()
                 .await
-                .map_err(Error::Http)
+                .map_err(Error::from)
                 .map(|b| b.to_vec())
         } else {
             self.handle_error_response(response).await
@@ -426,12 +439,56 @@ impl Client {
     where
         T: DeserializeOwned,
     {
-        let timeout = if self.timeout == DEFAULT_TIMEOUT {
-            LARGE_UPLOAD_TIMEOUT
-        } else {
-            self.timeout
-        };
+        let timeout = self.large_upload_timeout();
         self.send_multipart(upload_url, form, timeout).await
+    }
+
+    fn large_upload_timeout(&self) -> Duration {
+        if self.explicit_timeout {
+            self.timeout
+        } else {
+            LARGE_UPLOAD_TIMEOUT
+        }
+    }
+
+    /// Resolve an upload address, and refuse one that isn't VirusTotal's or the
+    /// configured service: the request carries the API key and the file.
+    fn upload_destination(&self, endpoint: &str) -> Result<Url> {
+        let mut url = self
+            .base_url
+            .join(endpoint)
+            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
+        // The reference shows upload addresses that start with http.
+        if url.scheme() == "http" && is_virustotal(&url) && !same_origin(&url, &self.base_url) {
+            url.set_scheme("https")
+                .map_err(|()| Error::bad_request("Invalid upload address"))?;
+        }
+        if trusted_upload(&url, &self.base_url) {
+            Ok(url)
+        } else {
+            Err(Error::bad_request(
+                "Upload address is not on VirusTotal or the configured service",
+            ))
+        }
+    }
+
+    /// Like the ordinary HTTP client, but it refuses a redirect to another service.
+    fn upload_client(&self) -> Result<ReqwestClient> {
+        if let Some(client) = self.upload_client.get() {
+            return Ok(client.clone());
+        }
+        let base = self.base_url.clone();
+        let redirects = Policy::custom(move |attempt| {
+            if attempt.previous().len() > 5 {
+                attempt.error("too many redirects")
+            } else if trusted_upload(attempt.url(), &base) {
+                attempt.follow()
+            } else {
+                attempt.error("upload redirected to another service")
+            }
+        });
+        let client = self.http_client_builder().redirect(redirects).build()?;
+        Ok(self.upload_client.get_or_init(|| client).clone())
     }
 
     async fn send_multipart<T>(
@@ -443,19 +500,18 @@ impl Client {
     where
         T: DeserializeOwned,
     {
+        let url = self.upload_destination(endpoint)?;
         self.rate_limiter.check_rate_limit().await?;
 
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
         let request = self
-            .build_request(Method::POST, url)
+            .upload_client()?
+            .request(Method::POST, url)
+            .header("x-apikey", self.api_key_header.clone())
+            .header("Accept", "application/json")
             .timeout(timeout)
             .multipart(form);
 
-        let response = request.send().await.map_err(Error::Http)?;
+        let response = request.send().await.map_err(Error::from)?;
         self.parse_response(response).await
     }
 
@@ -481,13 +537,13 @@ impl Client {
             request = request.json(&body);
         }
 
-        let response = request.send().await.map_err(Error::Http)?;
+        let response = request.send().await.map_err(Error::from)?;
         Ok(response)
     }
 
     async fn request_raw(&self, method: Method, endpoint: &str) -> Result<Response> {
         let request = self.prepare_raw_request(method, endpoint).await?;
-        request.send().await.map_err(Error::Http)
+        request.send().await.map_err(Error::from)
     }
 
     async fn prepare_raw_request(&self, method: Method, endpoint: &str) -> Result<RequestBuilder> {
@@ -523,7 +579,7 @@ impl Client {
         let status = response.status();
 
         if status.is_success() {
-            let text = response.text().await.map_err(Error::Http)?;
+            let text = response.text().await.map_err(Error::from)?;
             serde_json::from_str(&text).map_err(Error::Json)
         } else {
             self.handle_error_response(response).await
@@ -532,7 +588,7 @@ impl Client {
 
     async fn handle_error_response<T>(&self, response: Response) -> Result<T> {
         let status = response.status();
-        let text = response.text().await.map_err(Error::Http)?;
+        let text = response.text().await.map_err(Error::from)?;
 
         if let Ok(error_response) = serde_json::from_str::<ApiErrorResponse>(&text) {
             Err(Error::from_response(status, error_response.error))
@@ -544,6 +600,19 @@ impl Client {
             )))
         }
     }
+}
+
+fn same_origin(url: &Url, base: &Url) -> bool {
+    url.origin() == base.origin()
+}
+
+fn is_virustotal(url: &Url) -> bool {
+    url.domain()
+        .is_some_and(|host| host == "virustotal.com" || host.ends_with(".virustotal.com"))
+}
+
+fn trusted_upload(url: &Url, base: &Url) -> bool {
+    same_origin(url, base) || (url.scheme() == "https" && is_virustotal(url))
 }
 
 fn tool_header(tool: &str) -> Result<HeaderValue> {
@@ -657,5 +726,59 @@ mod tests {
     fn test_client_builder_missing_api_key() {
         let result = ClientBuilder::new().build();
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn only_the_default_timeout_is_raised_for_large_uploads() {
+        let direct = || Client::new("test_key".into(), ApiTier::Premium).unwrap();
+        let built = |timeout: Option<u64>| {
+            let builder = ClientBuilder::new().api_key("test_key");
+            let builder = match timeout {
+                Some(seconds) => builder.timeout(Duration::from_secs(seconds)),
+                None => builder,
+            };
+            builder.build().unwrap()
+        };
+        assert_eq!(direct().large_upload_timeout(), LARGE_UPLOAD_TIMEOUT);
+        assert_eq!(built(None).large_upload_timeout(), LARGE_UPLOAD_TIMEOUT);
+        for seconds in [30, 7] {
+            let timeout = Duration::from_secs(seconds);
+            let direct = direct().with_timeout(timeout).unwrap();
+            assert_eq!(direct.large_upload_timeout(), timeout);
+            assert_eq!(built(Some(seconds)).large_upload_timeout(), timeout);
+        }
+    }
+
+    #[test]
+    fn uploads_only_go_to_virustotal_or_the_configured_service() {
+        let client = Client::new("test_key".into(), ApiTier::Premium).unwrap();
+        let resolve = |client: &Client, url: &str| client.upload_destination(url);
+        for (address, resolved) in [
+            ("files", "https://www.virustotal.com/api/v3/files"),
+            (
+                "https://bigfiles.virustotal.com/u?x=1",
+                "https://bigfiles.virustotal.com/u?x=1",
+            ),
+            (
+                "http://www.virustotal.com/_ah/upload/A",
+                "https://www.virustotal.com/_ah/upload/A",
+            ),
+        ] {
+            assert_eq!(resolve(&client, address).unwrap().as_str(), resolved);
+        }
+        for address in [
+            "https://evil.example/u",
+            "https://virustotal.com.evil.example/u",
+            "https://notvirustotal.com/u",
+            "https://www.virustotal.com@evil.example/u",
+            "//evil.example/u",
+            "file:///tmp/u",
+        ] {
+            assert!(resolve(&client, address).is_err(), "{address}");
+        }
+        let local = client.with_base_url("http://127.0.0.1:8080/api/v3/");
+        let local = local.unwrap();
+        assert!(resolve(&local, "http://127.0.0.1:8080/u").is_ok());
+        assert!(resolve(&local, "http://127.0.0.1:9090/u").is_err());
     }
 }

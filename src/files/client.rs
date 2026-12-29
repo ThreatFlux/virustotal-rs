@@ -194,17 +194,17 @@ impl<'a> FileClient<'a> {
             .get(&download_url)
             .send()
             .await
-            .map_err(crate::Error::Http)?;
+            .map_err(crate::Error::from)?;
 
         if response.status().is_success() {
             response
                 .bytes()
                 .await
                 .map(|b| b.to_vec())
-                .map_err(crate::Error::Http)
+                .map_err(crate::Error::from)
         } else {
             let status = response.status();
-            let text = response.text().await.map_err(crate::Error::Http)?;
+            let text = response.text().await.map_err(crate::Error::from)?;
             Err(crate::Error::unknown(format!(
                 "Failed to download file: HTTP {} - {}",
                 status,

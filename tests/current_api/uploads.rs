@@ -95,3 +95,53 @@ async fn public_uploads_send_the_password_when_asking_for_the_url() {
         .unwrap();
     assert_eq!(reply.data.id, "a1");
 }
+
+#[tokio::test]
+async fn an_upload_never_goes_to_another_service() {
+    let elsewhere = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&elsewhere)
+        .await;
+    let server = MockServer::start().await;
+    let other = format!("{}/steal", elsewhere.uri());
+    Mock::given(method("POST"))
+        .and(path("/_ah/upload/moved"))
+        .respond_with(ResponseTemplate::new(307).insert_header("location", other.as_str()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    let private = client.private_files();
+    let direct = private.upload_large_file(&other, b"sample").await;
+    assert!(direct.is_err());
+    let moved = format!("{}/_ah/upload/moved", server.uri());
+    let redirected = private.upload_large_file(&moved, b"sample").await;
+    assert!(redirected.is_err());
+}
+
+#[tokio::test]
+async fn a_failed_upload_does_not_show_the_password() {
+    let server = MockServer::start().await;
+    let late = ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(30));
+    Mock::given(method("GET"))
+        .respond_with(late)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    let client = client.with_timeout(std::time::Duration::from_millis(50));
+    let client = client.unwrap();
+    let word = "archive-secret".repeat(2);
+    let password = format!("{word}&{}", special_characters());
+    let private = client.private_files();
+    let error = private.create_upload_url_with_password(Some(&password));
+    let error = error.await.unwrap_err();
+    assert!(matches!(error, virustotal_rs::Error::Http(_)), "{error:?}");
+    for shown in [error.to_string(), format!("{error:?}")] {
+        assert!(
+            !shown.contains(&word) && !shown.contains("upload_url"),
+            "{shown}"
+        );
+    }
+}

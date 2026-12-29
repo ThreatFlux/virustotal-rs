@@ -55,7 +55,7 @@ pub enum Error {
     DeadlineExceeded,
 
     #[error("HTTP error: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(#[source] reqwest::Error),
 
     #[error("JSON parsing error: {0}")]
     Json(#[from] serde_json::Error),
@@ -126,3 +126,11 @@ pub enum ErrorSeverity {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Leaves the address out. It can hold a password for an upload, or a signature that
+/// lets anyone open the file behind it.
+impl From<reqwest::Error> for Error {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Http(error.without_url())
+    }
+}

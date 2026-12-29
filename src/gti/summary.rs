@@ -102,11 +102,7 @@ impl GtiClient {
             .redirect(Policy::none())
             .timeout(self.0.request_timeout())
             .build()?;
-        let response = http
-            .get(url)
-            .send()
-            .await
-            .map_err(|error| Error::Http(error.without_url()))?;
+        let response = http.get(url).send().await?;
         if response.status() != StatusCode::OK {
             let status = response.status();
             return Err(Error::bad_request(format!("GTI summary HTTP {status}")));
