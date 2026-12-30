@@ -45,7 +45,7 @@ impl Client {
             let redirects = Policy::custom(|attempt| {
                 if attempt.previous().len() > MAX_REDIRECTS {
                     attempt.error("too many redirects")
-                } else if keeps_key(attempt.url(), &attempt.previous()[0]) {
+                } else if write_may_follow(attempt.url(), attempt.previous()) {
                     attempt.follow()
                 } else {
                     attempt.error("write redirected to another host")
@@ -122,6 +122,11 @@ fn keeps_key(next: &Url, from: &Url) -> bool {
     same_origin(next, from) || upgrade
 }
 
+/// Whether a write goes on to `next`. Like a read, it is judged by the hop just before.
+fn write_may_follow(next: &Url, previous: &[Url]) -> bool {
+    previous.last().is_some_and(|from| keeps_key(next, from))
+}
+
 /// Where a reply points, if it is a redirect.
 fn redirect_target(response: &Response) -> Option<Url> {
     if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
@@ -152,5 +157,23 @@ mod tests {
         assert!(!kept("https://www.virustotal.com@other.test/", api));
         assert!(!kept("https://storage.googleapis.com/signed", api));
         assert!(!kept("https://proxy.test/a", "http://proxy.test:8080/a"));
+    }
+
+    #[test]
+    fn a_write_never_goes_back_from_https_to_http() {
+        let urls = |hops: &[&str]| -> Vec<Url> {
+            let parsed = hops.iter().map(|hop| Url::parse(hop).unwrap());
+            parsed.collect()
+        };
+        let follows =
+            |hops: &[&str], next: &str| write_may_follow(&Url::parse(next).unwrap(), &urls(hops));
+        let (http, https) = ("http://proxy.test/a", "https://proxy.test/a");
+        assert!(follows(&[http], "http://proxy.test/b"));
+        assert!(follows(&[http], https));
+        assert!(follows(&[http, https], "https://proxy.test/b"));
+        assert!(!follows(&[http, https], "http://proxy.test/b"));
+        assert!(!follows(&[https], http));
+        assert!(!follows(&[http], "https://other.test/a"));
+        assert!(!follows(&[], https));
     }
 }
