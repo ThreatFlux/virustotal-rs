@@ -22,6 +22,8 @@ mod gti;
 mod insight;
 #[path = "current_api/ports.rs"]
 mod ports;
+#[path = "current_api/redirects.rs"]
+mod redirects;
 #[path = "current_api/reports.rs"]
 mod reports;
 #[path = "current_api/requests.rs"]

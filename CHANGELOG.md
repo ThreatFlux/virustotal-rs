@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The API key no longer follows a redirect to another host. VirusTotal redirects some downloads to a storage host, and ZIP files, private files, sandbox recordings, feed batches and collection exports sent the key along. Custom headers, apart from the user agent, stay behind as well. A write that is redirected to another host is now refused instead of repeated there.
+
 ## [1.0.0] - 2026-12-29
 
 Upgrading from 0.6? [`docs/upgrading.md`](https://github.com/ThreatFlux/virustotal-rs/blob/main/docs/upgrading.md) lists what can stop your code from compiling.
