@@ -219,7 +219,7 @@ impl Client {
             .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
 
         let request = self
-            .keyed_client()?
+            .keyed_client(&Method::POST)?
             .request(Method::POST, url)
             .header("x-apikey", self.api_key_header.clone())
             .header("Accept", "application/json")
@@ -383,7 +383,7 @@ impl Client {
             .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
 
         let request = self
-            .keyed_client()?
+            .keyed_client(&Method::DELETE)?
             .request(Method::DELETE, url)
             .header("x-apikey", self.api_key_header.clone())
             .header("Accept", "application/json")
@@ -602,7 +602,7 @@ impl Client {
 
     fn build_request_raw(&self, method: Method, url: Url) -> Result<RequestBuilder> {
         Ok(self
-            .keyed_client()?
+            .keyed_client(&method)?
             .request(method, url)
             .header("x-apikey", self.api_key_header.clone()))
     }

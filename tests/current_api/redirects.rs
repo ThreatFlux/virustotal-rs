@@ -213,10 +213,46 @@ async fn a_write_is_never_sent_to_another_host() {
     }
 }
 
+/// Redirect a request `hops` times on this server, then to `end`.
+async fn chain(server: &MockServer, hops: usize, end: ResponseTemplate) {
+    for hop in 0..hops {
+        let next = moved(302, &format!("/hop/{}", hop + 1));
+        hop_mock(hop).respond_with(next).mount(server).await;
+    }
+    hop_mock(hops).respond_with(end).mount(server).await;
+}
+
+/// The first hop is whatever address the call asks for.
+fn hop_mock(hop: usize) -> wiremock::MockBuilder {
+    let route = format!("/hop/{hop}");
+    Mock::given(move |r: &Request| {
+        r.url.path() == route || (hop == 0 && !r.url.path().starts_with("/hop/"))
+    })
+}
+
+#[tokio::test]
+async fn one_redirect_limit_covers_both_hosts() {
+    // Redirects on each host. The host change itself is one more.
+    for (first, second, works) in [(5, 4, true), (5, 5, false), (9, 0, true), (0, 10, false)] {
+        let (server, storage) = (MockServer::start().await, MockServer::start().await);
+        let content = ResponseTemplate::new(200).set_body_string("content");
+        chain(&storage, second, content).await;
+        chain(&server, first, moved(302, &storage.uri())).await;
+        let reply = client(&server).zip_files().download("1").await;
+        assert_eq!(reply.is_ok(), works, "{first} and {second}");
+        let (asked, fetched) = (received(&server).await, received(&storage).await);
+        assert_eq!(asked.len() + fetched.len(), 11, "{first} and {second}");
+        assert!(asked.iter().all(sent_key) && !fetched.iter().any(sent_key));
+    }
+}
+
 #[tokio::test]
 async fn a_redirect_loop_ends() {
     let server = MockServer::start().await;
-    answer(&server, moved(302, "/again")).await;
-    assert!(client(&server).zip_files().download("1").await.is_err());
-    assert!(received(&server).await.len() < 15);
+    answer(&server, moved(307, "/again")).await;
+    let client = client(&server);
+    assert!(client.zip_files().download("1").await.is_err());
+    assert_eq!(received(&server).await.len(), 11);
+    assert!(client.delete("x").await.is_err());
+    assert_eq!(received(&server).await.len(), 22);
 }

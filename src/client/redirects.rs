@@ -6,11 +6,11 @@
 
 use super::{Client, same_origin};
 use crate::error::{Error, Result};
-use reqwest::header::{ACCEPT, HeaderValue, LOCATION, USER_AGENT};
+use reqwest::header::{ACCEPT, LOCATION, USER_AGENT};
 use reqwest::redirect::Policy;
-use reqwest::{Client as ReqwestClient, Method, RequestBuilder, Response};
+use reqwest::{Client as ReqwestClient, Method, Request, RequestBuilder, Response};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use url::Url;
 
 const MAX_REDIRECTS: usize = 10;
@@ -20,26 +20,35 @@ const MAX_REDIRECTS: usize = 10;
 pub(super) struct Transports {
     /// Uploads, see [`Client::upload_client`]
     pub(super) upload: OnceLock<ReqwestClient>,
-    /// Requests with the API key, stops before a redirect to another host
-    keyed: OnceLock<ReqwestClient>,
-    /// Continues such a redirect without the API key or any custom header
+    /// Reads with the API key, whose redirects are followed one by one
+    reads: OnceLock<ReqwestClient>,
+    /// Writes with the API key, refuses a redirect to another host
+    writes: OnceLock<ReqwestClient>,
+    /// Reads on another host, without the API key or any custom header
     keyless: OnceLock<ReqwestClient>,
 }
 
 impl Client {
     /// The client for requests that carry the API key.
-    pub(super) fn keyed_client(&self) -> Result<ReqwestClient> {
+    pub(super) fn keyed_client(&self, method: &Method) -> Result<ReqwestClient> {
         if !self.follow_redirects {
             return Ok(self.http_client.clone());
         }
-        cached(&self.transports.keyed, || {
+        if method == Method::GET {
+            return cached(&self.transports.reads, || {
+                self.http_client_builder().redirect(Policy::none())
+            });
+        }
+        // The body of a write can hold a password, and another host's answer says
+        // nothing about whether the write went through.
+        cached(&self.transports.writes, || {
             let redirects = Policy::custom(|attempt| {
                 if attempt.previous().len() > MAX_REDIRECTS {
                     attempt.error("too many redirects")
                 } else if keeps_key(attempt.url(), &attempt.previous()[0]) {
                     attempt.follow()
                 } else {
-                    attempt.stop()
+                    attempt.error("write redirected to another host")
                 }
             });
             self.http_client_builder().redirect(redirects)
@@ -48,9 +57,7 @@ impl Client {
 
     fn keyless_client(&self) -> Result<ReqwestClient> {
         cached(&self.transports.keyless, || {
-            let builder = ReqwestClient::builder()
-                .referer(false)
-                .redirect(Policy::limited(MAX_REDIRECTS));
+            let builder = ReqwestClient::builder().redirect(Policy::none());
             match self.headers.get(USER_AGENT) {
                 Some(agent) => builder.user_agent(agent.clone()),
                 None => builder.user_agent(super::USER_AGENT_NAME),
@@ -58,41 +65,38 @@ impl Client {
         })
     }
 
-    /// Send a request that carries the API key. A redirect to another host is followed
-    /// without the key when it is a read. A write is refused there: its body can hold a
-    /// password, and the other host's answer says nothing about whether it went through.
+    /// Send a request that carries the API key.
     pub(super) async fn send_keyed(&self, request: RequestBuilder) -> Result<Response> {
         let (client, request) = request.build_split();
         let request = request?;
-        let read = request.method() == Method::GET;
-        let accept = request.headers().get(ACCEPT).cloned();
-        let started = Instant::now();
-        let response = client.execute(request).await?;
-        if !self.follow_redirects {
-            return Ok(response);
-        }
-        match redirect_target(&response) {
-            None => Ok(response),
-            Some(url) if read => {
-                // Both requests share the caller's timeout.
-                let left = self.timeout.saturating_sub(started.elapsed());
-                self.get_without_key(url, accept, left).await
-            }
-            Some(_) => Err(Error::bad_request("Request redirected to another host")),
+        if self.follow_redirects && request.method() == Method::GET {
+            self.read(client, request).await
+        } else {
+            Ok(client.execute(request).await?)
         }
     }
 
-    async fn get_without_key(
-        &self,
-        url: Url,
-        accept: Option<HeaderValue>,
-        timeout: Duration,
-    ) -> Result<Response> {
-        let mut request = self.keyless_client()?.get(url).timeout(timeout);
-        if let Some(accept) = accept {
-            request = request.header(ACCEPT, accept);
+    /// Follow the redirects of a read, and leave the key behind for good once the host
+    /// changes. The redirect limit and the timeout cover all hosts together.
+    async fn read(&self, mut client: ReqwestClient, mut request: Request) -> Result<Response> {
+        let started = Instant::now();
+        for _ in 0..=MAX_REDIRECTS {
+            let mut next = Request::new(Method::GET, request.url().clone());
+            *next.headers_mut() = request.headers().clone();
+            let response = client.execute(request).await?;
+            let Some(url) = redirect_target(&response) else {
+                return Ok(response);
+            };
+            if !keeps_key(&url, next.url()) {
+                client = self.keyless_client()?;
+                let accept = next.headers_mut().remove(ACCEPT);
+                *next.headers_mut() = accept.map(|value| (ACCEPT, value)).into_iter().collect();
+            }
+            *next.url_mut() = url;
+            *next.timeout_mut() = Some(self.timeout.saturating_sub(started.elapsed()));
+            request = next;
         }
-        Ok(request.send().await?)
+        Err(Error::bad_request("Too many redirects"))
     }
 }
 
@@ -109,21 +113,22 @@ pub(super) fn cached(
 
 /// Whether a redirect stays on the host that the key was meant for. Another port is
 /// another service, except when a host moves from plain HTTP to HTTPS.
-fn keeps_key(next: &Url, first: &Url) -> bool {
-    let upgrade = first.scheme() == "http"
+fn keeps_key(next: &Url, from: &Url) -> bool {
+    let upgrade = from.scheme() == "http"
         && next.scheme() == "https"
-        && first.port().is_none()
+        && from.port().is_none()
         && next.port().is_none()
-        && first.host() == next.host();
-    same_origin(next, first) || upgrade
+        && from.host() == next.host();
+    same_origin(next, from) || upgrade
 }
 
-/// Where a reply points that the keyed client did not follow.
+/// Where a reply points, if it is a redirect.
 fn redirect_target(response: &Response) -> Option<Url> {
     if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
         return None;
     }
-    let location = response.headers().get(LOCATION)?.to_str().ok()?;
+    let location = response.headers().get(LOCATION)?;
+    let location = std::str::from_utf8(location.as_bytes()).ok()?;
     response.url().join(location).ok()
 }
 
