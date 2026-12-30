@@ -101,7 +101,7 @@ pub async fn test_upload_url_creation(private_client: &virustotal_rs::PrivateFil
             println!("  URL: {}", truncate_string(&response.data, 50));
             println!("  (URL truncated for display)");
             println!("\n  To upload a large file:");
-            println!("  1. PUT your file data to the provided URL");
+            println!("  1. Pass the URL and your file data to upload_large_file()");
             println!("  2. The response will contain the analysis ID");
         }
         Err(e) => print_error(&format!("Error creating upload URL: {}", e)),

@@ -1,9 +1,11 @@
-use crate::common::AnalysisStats;
+use crate::common::{AnalysisStats, null_as_default};
 use crate::objects::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod content;
 mod current;
+pub use content::{ContentPreview, ContentPreviewMeta, ContentString};
 pub use current::{
     AnalysisClient, AnalysisEngineResult, AnalysisPollOptions, AnalysisReport,
     AnalysisReportAttributes,
@@ -40,11 +42,16 @@ pub enum AnalysisStatus {
     #[serde(rename = "in-progress", alias = "inprogress")]
     InProgress,
     Completed,
+    /// A status this version doesn't know yet
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineResult {
     pub category: String,
+    /// Empty when the engine sent `null`; `AnalysisReport` keeps the difference
+    #[serde(default, deserialize_with = "null_as_default")]
     pub result: String,
     pub method: String,
     pub engine_name: String,

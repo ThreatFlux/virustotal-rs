@@ -51,5 +51,7 @@ pub enum MitreSeverity {
     Medium,
     Low,
     Info,
+    /// Also stands for severities added after this release
+    #[serde(other)]
     Unknown,
 }

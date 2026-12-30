@@ -47,4 +47,49 @@ impl<'a> PrivateFilesClient<'a> {
         let url = format!("private/analyses/{}", urlencoding::encode(analysis_id));
         self.client.get(&url).await
     }
+
+    /// Get the file or URL that an analysis is about.
+    pub async fn get_analysis_item<T: serde::de::DeserializeOwned>(
+        &self,
+        analysis_id: &str,
+    ) -> Result<T> {
+        let url = format!("private/analyses/{}/item", urlencoding::encode(analysis_id));
+        self.client.get_object(&url).await
+    }
+
+    /// Get the objects related to a private analysis.
+    pub async fn get_analysis_relationship<T: serde::de::DeserializeOwned>(
+        &self,
+        analysis_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<T>> {
+        let base = format!(
+            "private/analyses/{}/{}",
+            urlencoding::encode(analysis_id),
+            urlencoding::encode(relationship)
+        );
+        self.client
+            .get_related(&Self::build_paginated_url(&base, limit, cursor))
+            .await
+    }
+
+    /// Get only the ids of the objects related to a private analysis.
+    pub async fn get_analysis_relationship_descriptors(
+        &self,
+        analysis_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<crate::objects::ObjectDescriptor>> {
+        let base = format!(
+            "private/analyses/{}/relationships/{}",
+            urlencoding::encode(analysis_id),
+            urlencoding::encode(relationship)
+        );
+        self.client
+            .get_related(&Self::build_paginated_url(&base, limit, cursor))
+            .await
+    }
 }

@@ -5,6 +5,7 @@ use super::requests::{CollectionItemsRequest, CreateCollectionRequest, UpdateCol
 use super::types::Collection;
 use crate::comments::{Comment, CommentIterator};
 use crate::objects::{Collection as ObjectCollection, CollectionIterator};
+use crate::url_utils::EndpointBuilder;
 use crate::{Client, Result};
 use serde::Serialize;
 
@@ -20,13 +21,13 @@ impl<'a> CollectionsClient<'a> {
 
     /// Create a new collection
     pub async fn create(&self, request: &CreateCollectionRequest) -> Result<Collection> {
-        self.client.post("collections", request).await
+        self.client.post_object("collections", request).await
     }
 
     /// Get a collection by ID
     pub async fn get(&self, collection_id: &str) -> Result<Collection> {
-        let url = format!("collections/{}", collection_id);
-        self.client.get(&url).await
+        let url = format!("collections/{}", urlencoding::encode(collection_id));
+        self.client.get_object(&url).await
     }
 
     /// Update a collection
@@ -35,17 +36,22 @@ impl<'a> CollectionsClient<'a> {
         collection_id: &str,
         request: &UpdateCollectionRequest,
     ) -> Result<Collection> {
-        let url = format!("collections/{}", collection_id);
-        self.client.patch(&url, request).await
+        let url = format!("collections/{}", urlencoding::encode(collection_id));
+        self.client.patch_object(&url, request).await
     }
 
     /// Delete a collection
     pub async fn delete(&self, collection_id: &str) -> Result<()> {
-        let url = format!("collections/{}", collection_id);
+        let url = format!("collections/{}", urlencoding::encode(collection_id));
         self.client.delete(&url).await
     }
 
     /// List collections (requires special privileges)
+    ///
+    /// Threat actors, malware families, campaigns, reports and vulnerabilities are
+    /// collections too: filter by type, for example `collection_type:threat-actor`.
+    ///
+    /// VirusTotal keeps this for Google Threat Intelligence customers.
     pub async fn list(
         &self,
         filter: Option<&str>,
@@ -63,25 +69,34 @@ impl<'a> CollectionsClient<'a> {
         filter: Option<&str>,
         order: Option<CollectionOrder>,
     ) -> CollectionIterator<'_, Collection> {
-        let url = self.build_collections_base_url(filter, order);
+        let url = self.build_collections_url(filter, order, None, None);
         CollectionIterator::new(self.client, url)
     }
 
     /// Get comments on a collection
     pub async fn get_comments(&self, collection_id: &str) -> Result<ObjectCollection<Comment>> {
-        let url = format!("collections/{}/comments", collection_id);
+        let url = format!(
+            "collections/{}/comments",
+            urlencoding::encode(collection_id)
+        );
         self.client.get(&url).await
     }
 
     /// Get comments on a collection with pagination
     pub fn get_comments_iterator(&self, collection_id: &str) -> CommentIterator<'_> {
-        let url = format!("collections/{}/comments", collection_id);
+        let url = format!(
+            "collections/{}/comments",
+            urlencoding::encode(collection_id)
+        );
         CommentIterator::new(self.client, url)
     }
 
     /// Add a comment to a collection
     pub async fn add_comment(&self, collection_id: &str, text: &str) -> Result<Comment> {
-        let url = format!("collections/{}/comments", collection_id);
+        let url = format!(
+            "collections/{}/comments",
+            urlencoding::encode(collection_id)
+        );
         let request = serde_json::json!({
             "data": {
                 "type": "comment",
@@ -90,7 +105,7 @@ impl<'a> CollectionsClient<'a> {
                 }
             }
         });
-        self.client.post(&url, &request).await
+        self.client.post_object(&url, &request).await
     }
 
     /// Get objects related to a collection
@@ -102,8 +117,12 @@ impl<'a> CollectionsClient<'a> {
     where
         T: serde::de::DeserializeOwned,
     {
-        let url = format!("collections/{}/{}", collection_id, relationship);
-        self.client.get(&url).await
+        let url = format!(
+            "collections/{}/{}",
+            urlencoding::encode(collection_id),
+            relationship
+        );
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a collection
@@ -117,9 +136,10 @@ impl<'a> CollectionsClient<'a> {
     {
         let url = format!(
             "collections/{}/relationships/{}",
-            collection_id, relationship
+            urlencoding::encode(collection_id),
+            relationship
         );
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Add items to a collection relationship (domains, urls, `ip_addresses`, or files)
@@ -132,8 +152,12 @@ impl<'a> CollectionsClient<'a> {
     where
         T: Serialize,
     {
-        let url = format!("collections/{}/{}", collection_id, relationship);
-        self.client.post(&url, items).await
+        let url = format!(
+            "collections/{}/{}",
+            urlencoding::encode(collection_id),
+            relationship
+        );
+        self.client.post_no_content(&url, items).await
     }
 
     /// Remove items from a collection relationship
@@ -146,15 +170,21 @@ impl<'a> CollectionsClient<'a> {
     where
         T: Serialize,
     {
-        let url = format!("collections/{}/{}", collection_id, relationship);
+        let url = format!(
+            "collections/{}/{}",
+            urlencoding::encode(collection_id),
+            relationship
+        );
         self.client.delete_with_body(&url, items).await
     }
 
     /// Export IOCs from a collection (requires special privileges)
+    ///
+    /// VirusTotal keeps this for Google Threat Intelligence customers.
     pub async fn export(&self, collection_id: &str, format: ExportFormat) -> Result<Vec<u8>> {
         let url = format!(
             "collections/{}/download/{}",
-            collection_id,
+            urlencoding::encode(collection_id),
             format.to_string()
         );
         self.client.get_bytes(&url).await
@@ -169,7 +199,7 @@ impl<'a> CollectionsClient<'a> {
     ) -> Result<Vec<u8>> {
         let url = format!(
             "collections/{}/{}/download/{}",
-            collection_id,
+            urlencoding::encode(collection_id),
             relationship,
             format.to_string()
         );
@@ -184,13 +214,15 @@ impl<'a> CollectionsClient<'a> {
     ) -> Result<Vec<u8>> {
         let url = format!(
             "collections/{}/aggregations/download/{}",
-            collection_id,
+            urlencoding::encode(collection_id),
             format.to_string()
         );
         self.client.get_bytes(&url).await
     }
 
     /// Search IOCs inside a collection (requires special privileges)
+    ///
+    /// VirusTotal keeps this for Google Threat Intelligence customers.
     pub async fn search<T>(
         &self,
         collection_id: &str,
@@ -214,37 +246,13 @@ impl<'a> CollectionsClient<'a> {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> String {
-        let mut url = self.build_collections_base_url(filter, order);
-
-        if let Some(l) = limit {
-            url.push_str(&format!("&limit={}", l.min(40))); // Max 40
-        }
-
-        if let Some(c) = cursor {
-            url.push_str(&format!("&cursor={}", c));
-        }
-
-        url
-    }
-
-    fn build_collections_base_url(
-        &self,
-        filter: Option<&str>,
-        order: Option<CollectionOrder>,
-    ) -> String {
-        let mut url = String::from("collections?");
-
-        if let Some(f) = filter {
-            url.push_str(&format!("filter={}&", urlencoding::encode(f)));
-        }
-
-        if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
-        }
-
-        // Remove trailing '&' or '?'
-        url.pop();
-        url
+        EndpointBuilder::new()
+            .raw_segment("collections")
+            .query_opt("filter", filter)
+            .query_opt("order", order.map(|o| o.to_string()))
+            .query_opt("limit", limit.map(|l| l.min(40))) // Max 40
+            .query_opt("cursor", cursor)
+            .build()
     }
 
     fn build_search_url(
@@ -255,25 +263,15 @@ impl<'a> CollectionsClient<'a> {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> String {
-        let mut url = format!(
-            "collections/{}/search?query={}",
-            collection_id,
-            urlencoding::encode(query)
-        );
-
-        if let Some(o) = order {
-            url.push_str(&format!("&order={}", o));
-        }
-
-        if let Some(l) = limit {
-            url.push_str(&format!("&limit={}", l.min(40))); // Max 40
-        }
-
-        if let Some(c) = cursor {
-            url.push_str(&format!("&cursor={}", c));
-        }
-
-        url
+        EndpointBuilder::new()
+            .raw_segment("collections")
+            .segment(collection_id)
+            .raw_segment("search")
+            .query("query", query)
+            .query_opt("order", order)
+            .query_opt("limit", limit.map(|l| l.min(40))) // Max 40
+            .query_opt("cursor", cursor)
+            .build()
     }
 }
 

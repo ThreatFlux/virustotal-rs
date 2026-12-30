@@ -8,7 +8,10 @@ pub struct PopularThreatCategoriesResponse {
 }
 
 /// Represents a threat category
+///
+/// VirusTotal lists plain names, which decode with only `value` set.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(from = "ThreatCategoryWire")]
 pub struct ThreatCategory {
     /// The category name (e.g., "trojan", "ransomware", "dropper")
     pub value: String,
@@ -24,6 +27,42 @@ pub struct ThreatCategory {
     /// Count of files with this category
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ThreatCategoryWire {
+    Name(String),
+    Detailed {
+        value: String,
+        label: Option<String>,
+        description: Option<String>,
+        count: Option<u64>,
+    },
+}
+
+impl From<ThreatCategoryWire> for ThreatCategory {
+    fn from(wire: ThreatCategoryWire) -> Self {
+        match wire {
+            ThreatCategoryWire::Name(value) => Self {
+                value,
+                label: None,
+                description: None,
+                count: None,
+            },
+            ThreatCategoryWire::Detailed {
+                value,
+                label,
+                description,
+                count,
+            } => Self {
+                value,
+                label,
+                description,
+                count,
+            },
+        }
+    }
 }
 
 impl Client {

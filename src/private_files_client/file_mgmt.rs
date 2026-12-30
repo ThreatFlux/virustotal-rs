@@ -4,8 +4,10 @@
 //! listing, retrieving, deleting, and downloading files.
 
 use super::{PrivateFilesClient, Result};
+use crate::graphs::PermissionDescriptor;
 use crate::objects::{Collection, CollectionIterator};
 use crate::private_files::PrivateFile;
+use crate::sharing::{self, AccessRole};
 use crate::url_utils::Endpoints;
 
 impl<'a> PrivateFilesClient<'a> {
@@ -50,7 +52,7 @@ impl<'a> PrivateFilesClient<'a> {
     /// Note: Only accepts SHA-256 as the file's ID, MD5 and SHA-1 are NOT supported.
     pub async fn get_file(&self, sha256: &str) -> Result<PrivateFile> {
         let url = format!("private/files/{}", urlencoding::encode(sha256));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a private file report
@@ -76,6 +78,36 @@ impl<'a> PrivateFilesClient<'a> {
             )
             .build();
         self.client.delete(&url).await
+    }
+
+    fn access_list(sha256: &str, role: AccessRole) -> String {
+        format!(
+            "private/files/{}/relationships/{}",
+            urlencoding::encode(sha256),
+            role.relationship()
+        )
+    }
+
+    /// Let members of your group, or the whole group, see or edit a private file.
+    ///
+    /// Someone who already has the other role moves to this one.
+    pub async fn grant_access(
+        &self,
+        sha256: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::grant(self.client, &Self::access_list(sha256, role), who).await
+    }
+
+    /// Take access to a private file away.
+    pub async fn revoke_access(
+        &self,
+        sha256: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::revoke(self.client, &Self::access_list(sha256, role), who).await
     }
 
     /// Download a private file

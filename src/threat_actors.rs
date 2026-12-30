@@ -214,7 +214,7 @@ impl<'a> ThreatActorsClient<'a> {
         }
 
         if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
+            url.push_str(&format!("order={}&", urlencoding::encode(&o.to_string())));
         }
 
         if let Some(l) = limit {
@@ -222,7 +222,7 @@ impl<'a> ThreatActorsClient<'a> {
         }
 
         if let Some(c) = cursor {
-            url.push_str(&format!("cursor={}&", c));
+            url.push_str(&format!("cursor={}&", urlencoding::encode(c)));
         }
 
         // Remove trailing '&' or '?'
@@ -244,7 +244,7 @@ impl<'a> ThreatActorsClient<'a> {
         }
 
         if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
+            url.push_str(&format!("order={}&", urlencoding::encode(&o.to_string())));
         }
 
         // Remove trailing '&' or '?'
@@ -305,7 +305,7 @@ impl<'a> ThreatActorsClient<'a> {
     /// - An alias (e.g., "Comment Crew")
     pub async fn get(&self, threat_actor_id: &str) -> Result<ThreatActor> {
         let url = format!("threat_actors/{}", urlencoding::encode(threat_actor_id));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get objects related to a threat actor
@@ -342,7 +342,7 @@ impl<'a> ThreatActorsClient<'a> {
             limit,
             cursor,
         );
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship with pagination support
@@ -381,12 +381,15 @@ impl<'a> ThreatActorsClient<'a> {
             relationship
         );
         let url = Self::build_query_url(&base, None, None as Option<&dyn ToString>, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 
 impl Client {
     /// Get the Threat Actors client for threat actor operations
+    #[deprecated(
+        note = "VirusTotal replaced this API. Use collections() with the filter `collection_type:threat-actor`"
+    )]
     pub fn threat_actors(&self) -> ThreatActorsClient<'_> {
         ThreatActorsClient::new(self)
     }

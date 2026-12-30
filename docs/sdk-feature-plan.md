@@ -11,13 +11,32 @@ implementation plan, not certification of the entire endpoint catalog.
 
 | Evidence and baseline gap | Implementation | Compatibility and verification |
 | --- | --- | --- |
-| [Analysis objects](https://docs.virustotal.com/reference/analyses-object) document `in-progress`, nullable engine verdicts, and empty queued statistics. The legacy enum used `inprogress`; required counters and string verdicts rejected valid payloads. | Correct the enum's wire spelling, accept its old spelling when reading, default absent legacy counters, and add `AnalysisReport` with nullable engine results and extension maps. | Existing public field types and enum variants remain. Legacy string-verdict models still require strings; use the additive report API for null verdicts. Fixtures cover current/legacy spellings, queued results, extensions, future statuses, and malformed recognized fields. |
+| [Analysis objects](https://docs.virustotal.com/reference/analyses-object) document `in-progress`, nullable engine verdicts, and empty queued statistics. The legacy enum used `inprogress`; required counters and string verdicts rejected valid payloads. | Correct the enum's wire spelling, accept its old spelling when reading, default absent legacy counters, and add `AnalysisReport` with nullable engine results and extension maps. | Existing public field types and enum variants remain. Legacy models keep string verdicts, and since December 2026 a null one reads as an empty string; use the additive report API to tell them apart. Fixtures cover current/legacy spellings, queued results, extensions, future statuses, and malformed recognized fields. |
 | [Analysis retrieval](https://docs.virustotal.com/reference/analysis), [related items](https://docs.virustotal.com/reference/analyses-get-objects), and [item descriptors](https://docs.virustotal.com/reference/analyses-get-descriptors) exist, but there was no `Client::analyses()` resource client. | Add `AnalysisClient::{get,get_report,get_item,get_item_descriptor,wait_for_completion}`. Encode opaque IDs. Bound polling by a positive read count and total deadline; only explicit completion succeeds. | Additive accessors. Mock tests cover authenticated routes, a single related object, progress/completion, unknown statuses, attempt exhaustion, an in-flight deadline, API errors, and cancellation. Public and private analysis endpoints remain distinct. |
 | [General search](https://docs.virustotal.com/reference/api-search) returns multiple object types. The untagged legacy enum always selected its first matching file shape. | Dispatch legacy deserialization by `type`; add extensible `SearchObject`, `SearchPage`, and object-search methods/iterators. | Existing enum layout is unchanged. Unknown types fail in the legacy enum and remain available through the additive object API. Malformed known comments cannot fall through to another variant. |
 | [Intelligence search](https://docs.virustotal.com/reference/intelligence-search) supports heterogeneous results, context, page metadata, cursors, and directional sorting. Existing APIs presented heterogeneous results as `FileSearchResult` and discarded context/page extension fields; raw ascending `+` sorts became spaces in query decoding. | Add `intelligence_search_objects` and its iterator; preserve object/context extensions and page metadata, validate page limits, encode queries/sorts/cursors, and encode snippet IDs. | Premium privileges remain necessary. Legacy search APIs retain their signatures and limit clamping. New page APIs reject invalid limits. Wire mocks prove decoded query values and metadata retention. Iterators return objects, so use page APIs when page metadata matters. |
 | [Last serving IP](https://docs.virustotal.com/reference/url-object-last-serving-ip-address) and [network location](https://docs.virustotal.com/reference/url-object-network-location) return one object. The legacy IP helper expected a collection. | Add `get_last_serving_ip_address_object` and generic `get_network_location`. | Preserve the old helper's signature and document its shape limitation. Test encoded identifiers, single envelopes, wrong discriminators, and missing relationships. |
 | [Collection pagination](https://docs.virustotal.com/reference/collections) specifies opaque cursor query values. Existing iterators appended a second `?`, failed to encode cursors, could loop on repeated cursors, and stopped early on empty continuing pages. | Share encoded query construction and finite pagination state between core and enhanced iterators; expose positive bounds and return errors for cycles or exceeded bounds. | Keep existing iterator and `IteratorConfig` construction usable. Mock regressions cover query preservation, cursor injection, empty continuing pages, cycles, and limit errors. Root integrator owns this slice. |
 | [Authentication](https://docs.virustotal.com/reference/authentication) requires `x-apikey`. `ApiKey` derived Debug exposed the credential, and enhanced headers/user-agent options were stored without effect. | Redact credential Debug, mark authentication headers sensitive, and apply validated custom headers and user agents through the shared client's default headers while rejecting credential conflicts. | Extra headers/user agents become effective for shared JSON, form, multipart, raw, and DELETE requests. Retry configuration and custom limiters remain explicitly standalone. Existing custom-base-URL semantics remain. Transport/configuration mocks verify these changes. |
+
+## December 2026 audit
+
+Audit date: **2026-12-29**, against `main` at `a4aae74`, the VirusTotal API v3 and
+Google Threat Intelligence references, and the Model Context Protocol `2026-07-28`
+specification. No authenticated request was made: the new code was tested only
+against payloads shaped as the references show them.
+
+- **Corrected:** single-object replies, the group administrator check, private uploads
+  over 32 MB, report types, graph sharing, query encoding, and the MCP server.
+- **Added:** private-scan sharing, saved searches, ports and services, GTI verdicts,
+  Code Insight, usage and group administration, threat profiles, reports,
+  vulnerabilities, bulk indicator summaries, and URL screenshots, pages, and content.
+- **Still out of scope:** the products listed under
+  [coverage boundaries](api-coverage.md#coverage-boundaries), and MCP resources,
+  prompts, and structured tool output.
+
+[Upgrading](upgrading.md) lists the source changes, and the
+[changelog](../CHANGELOG.md) every correction.
 
 ## Stable tooling evidence
 
@@ -52,10 +71,10 @@ an unrun check as passed.
 ## Deferred and partially verified surfaces
 
 - **VirusTotal Monitor:** no resource client exists. Official [item listing](https://docs.virustotal.com/reference/monitor-items-filter), [item retrieval](https://docs.virustotal.com/reference/monitor-items-stat), and [statistics](https://docs.virustotal.com/reference/monitor-statistics) prove a missing product surface. A later plan should establish Monitor entitlement, model file/folder differences, and implement a coherent lifecycle rather than guessed endpoints.
-- **Legacy response models:** nullable results in old analysis and URL verdict fields remain a compatibility limit. Use current analysis reports or raw/extensible search results. An intentional breaking model migration should cover all affected resources together. Only changed endpoints were independently compared with upstream payloads.
-- **Private large-file upload:** `PrivateFilesClient::upload_large_file` remains a placeholder that panics. It needs a separately verified private-upload wire contract; this refresh does not claim that method works.
+- **Legacy response models:** the December 2026 audit corrected these types. A null verdict reads as an empty string in the old analysis types; `AnalysisReport` keeps the difference.
+- **Private large-file upload:** implemented in December 2026 through the documented upload URL.
 - **Premium/private/admin catalog:** current resource clients exist but this audit does not establish complete method/schema coverage or live correctness for feeds, private scanning, hunting, graphs, and administration. Account-specific privileges and quotas still apply.
-- **Future and preview APIs:** no speculative endpoint or preview schema was added. Unknown analysis status and generic search payloads are retained, but do not imply endpoint support.
+- **Future and preview APIs:** the October 2026 work added no speculative endpoint or preview schema. The December 2026 work added creating and changing GTI reports, which Google offers as a private preview. Unknown analysis status and generic search payloads are retained, but do not imply endpoint support.
 - **Dormant CLI commands:** scanning, search, report, configuration, and indexing command modules are commented out in `src/cli/commands/mod.rs`; compiling their source files is not evidence that these command paths are available. This SDK refresh does not reactivate them.
 - **Automatic retries/custom limiters:** the enhanced builder still does not apply these settings. The standalone utilities remain available; automatically retrying writes needs a separate operation-specific policy.
 

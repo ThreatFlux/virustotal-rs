@@ -1,3 +1,4 @@
+use crate::assessment::GtiAssessment;
 use crate::comments::CommentIterator;
 use crate::common::{AnalysisResult, AnalysisStats, VoteStats};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
@@ -33,7 +34,11 @@ pub struct DomainAttributes {
     pub last_https_certificate_date: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_https_certificate: Option<HttpsCertificate>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "last_dns_records",
+        alias = "dns_records",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub dns_records: Option<Vec<DnsRecord>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub popularity_ranks: Option<HashMap<String, PopularityRank>>,
@@ -49,6 +54,9 @@ pub struct DomainAttributes {
     pub whois: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub whois_date: Option<i64>,
+    /// Verdict of Google Threat Intelligence
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gti_assessment: Option<GtiAssessment>,
     #[serde(flatten)]
     pub additional_attributes: HashMap<String, serde_json::Value>,
 }
@@ -94,6 +102,8 @@ pub struct PublicKey {
     pub rsa: Option<RsaKey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ec: Option<EcKey>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dsa: Option<DsaKey>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,9 +115,25 @@ pub struct RsaKey {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EcKey {
-    pub key_size: u32,
-    pub pub_x: String,
-    pub pub_y: String,
+    /// Curve name
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oid: Option<String>,
+    /// Public key as a hexdump
+    #[serde(rename = "pub", skip_serializing_if = "Option::is_none")]
+    pub public_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DsaKey {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g: Option<String>,
+    /// Public key as a hexdump
+    #[serde(rename = "pub", skip_serializing_if = "Option::is_none")]
+    pub public_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,6 +149,26 @@ pub struct DnsRecord {
     pub value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ttl: Option<u32>,
+    /// MX and SRV priority
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u32>,
+    /// SOA mailbox
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serial: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expire: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flag: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

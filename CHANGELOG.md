@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
+Upgrading from 0.6? [`docs/upgrading.md`](https://github.com/ThreatFlux/virustotal-rs/blob/main/docs/upgrading.md) lists what can stop your code from compiling.
+
+### Security
+
+- `groups().is_administrator()` returned `true` for every reply that parsed, so a user who is not an administrator passed the check. It now returns the boolean the API sends, `is_member()` does the same, and both return an error when the lookup fails.
+
+- Uploads, and the lookup of a one-time upload URL, go only to the configured service or VirusTotal, also after a redirect. Transport errors no longer show the request address, and redirects no longer pass it on as a referrer, because it can hold an archive password or a signature.
+
+- The MCP server refuses HTTP requests from web pages on other sites, which stops DNS rebinding against a local server. Its JWT and OAuth routes no longer allow every origin. Set `MCP_ALLOWED_ORIGINS` or `ServerConfig::allow_origin()` for a site that needs to use the server. A server without a sign-in lets only listed sites read its replies.
+
+### Fixed
+
+- The MCP server writes nothing before the first request on stdio, never answers a notification, reports its real version, and looks URLs up by the right id.
+- `CreateGraphRequest::with_visibility(GraphVisibility::Private)` now sends `private: true`, the attribute the API reads. Before, it sent only an undocumented `visibility`, so check the visibility of graphs created with earlier versions. A visibility that is neither `private` nor `public`, or that contradicts `private`, is refused.
+- Graph sharing uses the documented `relationships/editors` and `relationships/viewers` paths, and removing access sends one request per user.
+- A vote, a graph update, and other writes no longer fail after they went through because the reply has no link or id.
+- Relationships that point to one object, such as `owner`, read as a list of one instead of failing, in the relationship calls and in their iterators.
+- GTI calls that return JSON stop at the client's timeout.
+- Ascending sorts and cursors are encoded in every list call, and `collections().list()` works with only a limit or cursor.
+- `livehunt().delete_all_rulesets()` works. It confirms with your username and returns the background operation.
+- `private_urls().get_relationship_descriptors()` asks for descriptors instead of full objects.
+- Single-object replies are read from their `data` envelope in graphs, collections, Livehunt, Retrohunt, ZIP files, the IoC stream, crowdsourced YARA rules, threat actors, references, URLs, and private files. These calls failed to parse real replies before.
+- Private uploads over 32 MB no longer panic. `upload_file()` requests a one-time upload URL for them, and sends the password of a protected archive with that request. `upload_large_file()` sends a file to a URL that you requested with `create_upload_url()`.
+- Report types decode the documented payloads: domain DNS records, URL redirects and trackers, private URL fields, Sigma summaries, sandbox verdicts, IDS alerts, popular threat categories, Retrohunt progress and dates, and sandbox behavior.
+- Waiting for a Retrohunt job or ZIP file no longer loops without a pause on a zero interval or an unknown status.
+
+### Added
+
+- MCP `2026-07-28`: per-request metadata, `server/discover`, and header checks over HTTP. Clients of `2025-11-25`, `2025-06-18`, and `2024-11-05` still connect with `initialize`, and `ping` works.
+- `graphs()`: nodes, links, and `private` on create and update, `grant_graph_access()`, `revoke_graph_access()`, `check_graph_access()` for users and groups, and `get_graph_owner()`.
+- `private_files()` and `private_urls()`: `grant_access()` and `revoke_access()`, and objects related to a private analysis or behavior report.
+- `saved_searches()`: list, create, change, delete, and share saved Intelligence searches.
+- `ports()`: ports, services, scan history, and products found on a host. `resolutions()` and `submissions()` read those objects by id.
+- `ClientBuilder::tool()` and `Client::with_tool()` name your integration on every request, which GTI needs before it adds a verdict. File, URL, domain, and IP address reports have a typed `gti_assessment`, and files have `crowdsourced_ai_results`.
+- `urls()` and `analyses()`: signed addresses for the screenshot and page of a URL analysis, and `analyses()` reads the strings and content that it downloaded.
+- `code_insight()`: an AI explanation of disassembled or decompiled code.
+- `users()` and `groups()`: API usage. `users().get_overall_quotas()`, and for group administrators quota consumers, member roles and limits, service accounts, and the activity log.
+- `gti` feature: threat profiles, reports, vulnerabilities, MITRE ATT&CK trees, subscriptions, and `summarize()` for up to 1,000 indicators.
+- `operations().get()` for background jobs, and `livehunt().get_relationship()`.
+
+### Deprecated
+
+- `threat_actors()`: VirusTotal replaced it with collections. Use `collections()` with the filter `collection_type:threat-actor`.
+- `livehunt()` notification lists: use `ioc_stream()`.
+- Graph request `with_description()`, `with_graph_type()`, and `with_tags()`: the graphs API has no such attributes.
+
+### Changed
+
+- **Breaking:** several report types changed because the old ones could not hold what the API sends. The upgrade guide lists every change and what to use instead.
+
+## [0.5.8] - 2026-11-18
+
+### Changed
+
 - Replace owned Chrono clocks/calendar formatting with maintained Jiff, keeping
   UTC date displays and numeric API fields. RFC3339 clock strings use UTC `Z`.
 - Preserve MCP OAuth support with a source-inventoried internal adaptation of

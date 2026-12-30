@@ -1,14 +1,15 @@
 use crate::analysis::AnalysisResponse;
+use crate::assessment::GtiAssessment;
 use crate::comments::{
     Comment, CommentIterator, CreateCommentAttributes, CreateCommentData, CreateCommentRequest,
 };
-use crate::common::AnalysisStats;
+use crate::common::{AnalysisStats, OneOrMany, null_as_default};
 use crate::objects::{Collection, CollectionIterator, Object, ObjectOperations, ObjectResponse};
 use crate::url_utils::Endpoints;
 use crate::votes::{Vote, VoteRequest, VoteVerdict};
 use crate::{Client, Result};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
@@ -25,7 +26,11 @@ pub struct UrlAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "last_final_url",
+        alias = "final_url",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub final_url: Option<String>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,8 +81,13 @@ pub struct UrlAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_votes: Option<VoteSummary>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub trackers: Option<HashMap<String, TrackerInfo>>,
+    /// Sightings of each tracker, keyed by tracker name
+    #[serde(
+        default,
+        deserialize_with = "trackers",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub trackers: Option<HashMap<String, Vec<TrackerInfo>>>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_meta: Option<HashMap<String, Vec<String>>>,
@@ -88,6 +98,9 @@ pub struct UrlAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redirection_chain: Option<Vec<String>>,
 
+    /// Verdict of Google Threat Intelligence
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gti_assessment: Option<GtiAssessment>,
     #[serde(flatten)]
     pub additional_attributes: HashMap<String, serde_json::Value>,
 }
@@ -98,6 +111,8 @@ pub struct UrlAnalysisResult {
     pub method: String,
     pub engine_name: String,
     pub category: String,
+    /// Empty when the scanner sent `null`
+    #[serde(default, deserialize_with = "null_as_default")]
     pub result: String,
 }
 
@@ -114,6 +129,22 @@ pub struct TrackerInfo {
     pub url: Option<String>,
     pub timestamp: Option<i64>,
     pub id: Option<String>,
+}
+
+/// The reference describes one dictionary per tracker, and its examples show a list.
+pub(crate) fn trackers<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<HashMap<String, Vec<TrackerInfo>>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let trackers = Option::<HashMap<String, OneOrMany<TrackerInfo>>>::deserialize(deserializer)?;
+    Ok(trackers.map(|trackers| {
+        trackers
+            .into_iter()
+            .map(|(name, sightings)| (name, sightings.into_vec()))
+            .collect()
+    }))
 }
 
 /// Request structure for scanning a URL
@@ -221,7 +252,7 @@ impl<'a> UrlClient<'a> {
                 },
             },
         };
-        self.client.post(&endpoint, &request).await
+        self.client.post_object(&endpoint, &request).await
     }
 
     /// Get votes on a URL
@@ -240,7 +271,7 @@ impl<'a> UrlClient<'a> {
     pub async fn add_vote(&self, url_id: &str, verdict: VoteVerdict) -> Result<Vote> {
         let endpoint = Endpoints::votes("urls", url_id).build();
         let request = VoteRequest::new(verdict);
-        self.client.post(&endpoint, &request).await
+        self.client.post_object(&endpoint, &request).await
     }
 
     /// Get objects related to a URL
@@ -253,7 +284,7 @@ impl<'a> UrlClient<'a> {
         T: for<'de> Deserialize<'de>,
     {
         let url = Url::relationship_objects_url(url_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a URL
@@ -263,7 +294,7 @@ impl<'a> UrlClient<'a> {
         relationship: &str,
     ) -> Result<Collection<serde_json::Value>> {
         let url = Url::relationships_url(url_id, relationship);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship iterator for paginated results
@@ -328,6 +359,24 @@ impl<'a> UrlClient<'a> {
         Ok(crate::IpAddress {
             object: response.data,
         })
+    }
+
+    /// Get a signed address for the screenshot (PNG) of the latest analysis.
+    ///
+    /// Anyone who has the address can open it for five minutes, so keep it out of logs,
+    /// and don't send your API key to it.
+    pub async fn get_screenshot_url(&self, url_id: &str) -> Result<String> {
+        let endpoint = Endpoints::url(url_id).raw_segment("screenshot_url").build();
+        let reply: crate::client::ApiResponse<String> = self.client.get(&endpoint).await?;
+        Ok(reply.data)
+    }
+
+    /// Get a signed address for the page as HTML from the latest analysis. See
+    /// [`get_screenshot_url`](Self::get_screenshot_url) on keeping it private.
+    pub async fn get_dom_url(&self, url_id: &str) -> Result<String> {
+        let endpoint = Endpoints::url(url_id).raw_segment("dom_url").build();
+        let reply: crate::client::ApiResponse<String> = self.client.get(&endpoint).await?;
+        Ok(reply.data)
     }
 
     /// Fetch the single domain or IP network location with caller-selected typing.

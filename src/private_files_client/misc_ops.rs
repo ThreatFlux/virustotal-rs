@@ -35,7 +35,7 @@ impl<'a> PrivateFilesClient<'a> {
             relationship
         );
         let url = Self::build_paginated_url(&base_path, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a private file
@@ -60,7 +60,7 @@ impl<'a> PrivateFilesClient<'a> {
             relationship
         );
         let url = Self::build_paginated_url(&base_path, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     // Comments operations
@@ -96,7 +96,7 @@ impl<'a> PrivateFilesClient<'a> {
     ) -> Result<crate::comments::Comment> {
         let url = format!("private/files/{}/comments", urlencoding::encode(sha256));
         let request = crate::comments::CreateCommentRequest::new(comment_text);
-        self.client.post(&url, &request).await
+        self.client.post_object(&url, &request).await
     }
 
     // ZIP file operations
@@ -185,7 +185,8 @@ impl<'a> PrivateFilesClient<'a> {
 
         let start_time = Instant::now();
         let max_duration = Duration::from_secs(max_wait_minutes * 60);
-        let poll_interval = Duration::from_secs(poll_interval_seconds);
+        // An interval of zero would ask without a pause.
+        let poll_interval = Duration::from_secs(poll_interval_seconds.max(1));
 
         loop {
             let status = self.get_zip_status(zip_file_id).await?;

@@ -84,8 +84,12 @@ pub struct NotificationSource {
     /// Source ID
     pub id: String,
 
-    /// Source name
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Source name, which the API calls its label
+    #[serde(
+        rename = "label",
+        alias = "name",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<String>,
 }
 
@@ -208,7 +212,7 @@ impl<'a> IocStreamClient<'a> {
         }
 
         if let Some(o) = order {
-            url.push_str(&format!("order={}&", o.to_string()));
+            url.push_str(&format!("order={}&", urlencoding::encode(o.to_string())));
         }
 
         if let Some(l) = limit {
@@ -285,7 +289,7 @@ impl<'a> IocStreamClient<'a> {
             "ioc_stream_notifications/{}",
             urlencoding::encode(notification_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a specific IoC Stream notification

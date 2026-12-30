@@ -125,7 +125,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
             params.push(format!("filter={}", urlencoding::encode(f)));
         }
         if let Some(o) = order {
-            params.push(format!("order={}", o.to_string()));
+            params.push(format!("order={}", urlencoding::encode(o.to_string())));
         }
         if let Some(l) = limit {
             params.push(format!("limit={}", l));
@@ -177,7 +177,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
     /// Get a crowdsourced YARA rule by ID
     pub async fn get(&self, rule_id: &str) -> Result<CrowdsourcedYaraRule> {
         let url = format!("yara_rules/{}", urlencoding::encode(rule_id));
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 }
 
@@ -198,7 +198,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
         let base_url =
             RelationshipUrlBuilder::build_objects_url("yara_rules", rule_id, relationship);
         let url = RelationshipUrlBuilder::build_paginated_url(base_url, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get relationship with pagination support
@@ -230,7 +230,7 @@ impl<'a> CrowdsourcedYaraRulesClient<'a> {
         let base_url =
             RelationshipUrlBuilder::build_descriptors_url("yara_rules", rule_id, relationship);
         let url = RelationshipUrlBuilder::build_paginated_url(base_url, limit, cursor);
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

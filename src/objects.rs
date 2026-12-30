@@ -1,8 +1,11 @@
-use serde::{Deserialize, Serialize};
+use crate::common::null_as_default;
+use serde::de::{Visitor, value::MapDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Object<T> {
     #[serde(rename = "type")]
     pub object_type: String,
@@ -13,9 +16,138 @@ pub struct Object<T> {
     pub relationships: Option<HashMap<String, Relationship>>,
 }
 
+/// The API leaves `attributes` out of some replies, such as a newly created graph.
+/// Those decode as if `attributes` were empty, so a type with required attributes
+/// still reports which one is missing.
+impl<'de, T> Deserialize<'de> for Object<T>
+where
+    T: Deserialize<'de>,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(bound(deserialize = "T: Deserialize<'de>"))]
+        struct Wire<T> {
+            #[serde(rename = "type")]
+            object_type: String,
+            id: String,
+            links: Option<Links>,
+            /// The outer `None` is a missing field, the inner one an explicit `null`
+            #[serde(default, deserialize_with = "present")]
+            attributes: Option<Option<T>>,
+            relationships: Option<HashMap<String, Relationship>>,
+        }
+
+        fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+        where
+            D: Deserializer<'de>,
+            T: Deserialize<'de>,
+        {
+            Option::deserialize(deserializer).map(Some)
+        }
+
+        let wire = Wire::<T>::deserialize(deserializer)?;
+        let attributes = match wire.attributes {
+            Some(Some(attributes)) => attributes,
+            absent => T::deserialize(NoAttributes {
+                null: absent.is_some(),
+                error: PhantomData,
+            })?,
+        };
+        Ok(Self {
+            object_type: wire.object_type,
+            id: wire.id,
+            links: wire.links,
+            attributes,
+            relationships: wire.relationships,
+        })
+    }
+}
+
+/// Stands for attributes that are missing or `null`: `None` for an optional type and an
+/// empty map for a struct. A type that takes any value sees whether there was a `null`.
+struct NoAttributes<E> {
+    null: bool,
+    error: PhantomData<E>,
+}
+
+impl<'de, E: serde::de::Error> Deserializer<'de> for NoAttributes<E> {
+    type Error = E;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
+        if self.null {
+            visitor.visit_unit()
+        } else {
+            self.deserialize_map(visitor)
+        }
+    }
+
+    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
+        visitor.visit_map(MapDeserializer::new(std::iter::empty::<(&str, &str)>()))
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        _fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, E> {
+        self.deserialize_map(visitor)
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, E> {
+        visitor.visit_newtype_struct(self)
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, E> {
+        visitor.visit_none()
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        unit unit_struct seq tuple tuple_struct enum identifier
+        ignored_any
+    }
+}
+
+/// Take a single object out of its `{"data": {...}}` envelope.
+///
+/// The documented "create a Livehunt ruleset" reply puts `type`, `id` and `links`
+/// beside `data`, so they are copied in when `data` has no identity of its own.
+/// A value without an envelope is returned unchanged.
+pub(crate) fn unwrap_object(value: Value) -> Value {
+    let Value::Object(mut outer) = value else {
+        return value;
+    };
+    match outer.remove("data") {
+        Some(Value::Object(mut data)) => {
+            if !data.contains_key("id") && outer.contains_key("id") {
+                for key in ["type", "id", "links"] {
+                    if let Some(value) = outer.remove(key) {
+                        data.insert(key.to_string(), value);
+                    }
+                }
+            }
+            Value::Object(data)
+        }
+        Some(other) => {
+            outer.insert("data".to_string(), other);
+            Value::Object(outer)
+        }
+        None => Value::Object(outer),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Links {
-    #[serde(rename = "self")]
+    /// Empty when the API sends no link
+    #[serde(rename = "self", default, deserialize_with = "null_as_default")]
     pub self_link: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
@@ -39,6 +171,8 @@ pub struct OneToOneRelationship {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OneToManyRelationship {
+    /// Empty when the API sends `null` for an object that doesn't exist
+    #[serde(deserialize_with = "null_as_default")]
     pub data: Vec<ObjectDescriptorOrError>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<CollectionMeta>,
@@ -161,7 +295,7 @@ where
             .before_request(effective_cursor.as_deref())?;
         let url = crate::pagination::page_url(&self.url, self.cursor.as_deref(), self.limit)?;
 
-        let response: Collection<T> = self.client.get(&url).await?;
+        let response: Collection<T> = self.client.get_related(&url).await?;
 
         let items = response.data;
         let next = response

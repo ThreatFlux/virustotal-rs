@@ -11,6 +11,20 @@ use serde::Deserialize;
 use std::path::Path;
 use tokio::fs;
 
+/// Larger files need a one-time upload URL.
+pub(crate) const MAX_DIRECT_UPLOAD_SIZE: usize = 32 * 1024 * 1024;
+
+/// Endpoint that issues an upload URL below `files` or `private/files`.
+pub(crate) fn upload_url_endpoint(resource: &str, password: Option<&str>) -> String {
+    match password {
+        Some(password) => format!(
+            "{resource}/upload_url?password={}",
+            urlencoding::encode(password)
+        ),
+        None => format!("{resource}/upload_url"),
+    }
+}
+
 impl ObjectOperations for File {
     type Attributes = FileAttributes;
 
@@ -63,10 +77,8 @@ impl<'a> FileClient<'a> {
             .await
             .map_err(|e| crate::Error::io_error(format!("Failed to read file: {}", e)))?;
 
-        const MAX_DIRECT_UPLOAD_SIZE: usize = 32 * 1024 * 1024; // 32MB
-
         if file_bytes.len() > MAX_DIRECT_UPLOAD_SIZE {
-            let upload_url = self.get_upload_url().await?;
+            let upload_url = self.get_upload_url_with_password(password).await?;
             self.upload_to_url(&upload_url, file_bytes, file_path, password)
                 .await
         } else {
@@ -88,10 +100,8 @@ impl<'a> FileClient<'a> {
         filename: &str,
         password: Option<&str>,
     ) -> Result<crate::AnalysisResponse> {
-        const MAX_DIRECT_UPLOAD_SIZE: usize = 32 * 1024 * 1024; // 32MB
-
         if bytes.len() > MAX_DIRECT_UPLOAD_SIZE {
-            let upload_url = self.get_upload_url().await?;
+            let upload_url = self.get_upload_url_with_password(password).await?;
             self.upload_bytes_to_url(&upload_url, bytes, filename, password)
                 .await
         } else {
@@ -146,7 +156,7 @@ impl<'a> FileClient<'a> {
         password: Option<&str>,
     ) -> Result<crate::AnalysisResponse> {
         let form = self.create_multipart_form(bytes, filename, password);
-        self.client.post_multipart(upload_url, form).await
+        self.client.post_large_multipart(upload_url, form).await
     }
 
     async fn post_multipart_form(
@@ -158,7 +168,14 @@ impl<'a> FileClient<'a> {
     }
 
     pub async fn get_upload_url(&self) -> Result<String> {
-        let response: UploadUrlResponse = self.client.get("files/upload_url").await?;
+        self.get_upload_url_with_password(None).await
+    }
+
+    /// Get a one-time upload URL for a file over 32MB, with the password that opens
+    /// it when it is a protected archive or document.
+    pub async fn get_upload_url_with_password(&self, password: Option<&str>) -> Result<String> {
+        let endpoint = upload_url_endpoint("files", password);
+        let response: UploadUrlResponse = self.client.get_upload_url(&endpoint).await?;
         Ok(response.data)
     }
 
@@ -177,17 +194,17 @@ impl<'a> FileClient<'a> {
             .get(&download_url)
             .send()
             .await
-            .map_err(crate::Error::Http)?;
+            .map_err(crate::Error::from)?;
 
         if response.status().is_success() {
             response
                 .bytes()
                 .await
                 .map(|b| b.to_vec())
-                .map_err(crate::Error::Http)
+                .map_err(crate::Error::from)
         } else {
             let status = response.status();
-            let text = response.text().await.map_err(crate::Error::Http)?;
+            let text = response.text().await.map_err(crate::Error::from)?;
             Err(crate::Error::unknown(format!(
                 "Failed to download file: HTTP {} - {}",
                 status,

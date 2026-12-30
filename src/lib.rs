@@ -34,11 +34,13 @@
 //! rate-limit, retry, and custom-base-URL behavior.
 
 pub mod analysis;
+pub mod assessment;
 pub mod attack_tactics;
 pub mod attack_techniques;
 pub mod auth;
 pub mod client;
 pub mod client_utils;
+pub mod code_insight;
 pub mod collections;
 pub mod comments;
 pub mod common;
@@ -50,6 +52,7 @@ pub mod feeds;
 pub mod file_behaviours;
 pub mod files;
 pub mod graphs;
+pub mod group_admin;
 pub mod groups;
 #[cfg(feature = "gti")]
 pub mod gti;
@@ -60,19 +63,26 @@ pub mod livehunt;
 pub mod macros;
 pub mod metadata;
 pub mod objects;
+pub mod operations;
 mod pagination;
 pub mod popular_threat_categories;
+pub mod ports;
 pub mod private_files;
 pub mod private_files_client;
 pub mod private_urls;
 pub mod rate_limit;
 pub mod references;
+pub mod resolutions;
 pub mod retrohunt;
+pub mod saved_searches;
 pub mod search;
+pub mod sharing;
 pub mod sigma_rules;
+pub mod submissions;
 pub mod threat_actors;
 pub mod url_utils;
 pub mod urls;
+pub mod usage;
 pub mod users;
 pub mod votes;
 pub mod yara_rulesets;
@@ -94,6 +104,7 @@ pub use analysis::{
     Analysis, AnalysisClient, AnalysisEngineResult, AnalysisPollOptions, AnalysisReport,
     AnalysisReportAttributes, AnalysisResponse,
 };
+pub use assessment::{GtiAssessment, GtiValue};
 pub use attack_tactics::{AttackTactic, AttackTacticClient};
 pub use attack_techniques::{AttackTechnique, AttackTechniqueClient};
 pub use auth::{ApiKey, ApiTier};
@@ -103,6 +114,7 @@ pub use client_utils::{
     EnhancedClientBuilder, HeaderUtils, PRIVATE_API_KEY_VARS, RateLimitStatus, RateLimiter,
     RetryConfig, TokenBucketLimiter, detect_api_tier,
 };
+pub use code_insight::{CodeInsightClient, CodeInsightHistory, CodeType};
 pub use collections::{
     Collection as IocCollection, CollectionAttributes, CollectionItemsRequest, CollectionOrder,
     CollectionsClient, CreateCollectionRequest, DomainDescriptor, ExportFormat, FileDescriptor,
@@ -135,6 +147,10 @@ pub use graphs::{
     GraphOrder, GraphOwner, GraphPermissionCheckResponse, GraphRelationshipDescriptor,
     GraphVisibility, PermissionDescriptor, UpdateGraphRequest,
 };
+pub use group_admin::{
+    ActivityLogEntry, GroupRole, MemberUpdate, QuotaConsumer, QuotaConsumersQuery, ServiceAccount,
+    ServiceAccountsClient,
+};
 pub use groups::{
     AdminsResponse, Group, GroupApiQuota, GroupAttributes, GroupQuotas, GroupResponse, GroupUpdate,
     GroupUpdateAttributes, GroupUpdateRequest, GroupsClient, UserDescriptor, UserListRequest,
@@ -159,7 +175,9 @@ pub use livehunt::{
 };
 pub use metadata::{EngineInfo, Metadata, MetadataResponse, RelationshipInfo};
 pub use objects::{Collection, CollectionIterator, Object, ObjectResponse};
+pub use operations::{Operation, OperationsClient};
 pub use popular_threat_categories::{PopularThreatCategoriesResponse, ThreatCategory};
+pub use ports::{PortAnalysis, PortInfo, PortsClient, ScanningTechnology};
 pub use private_files::{
     AnalysisStats, CreatePrivateZipData, CreatePrivateZipRequest, DroppedFile, EngineResult,
     FileInfo, PrivateAnalysis, PrivateAnalysisMeta, PrivateAnalysisResponse, PrivateFile,
@@ -172,21 +190,26 @@ pub use private_urls::{
     PrivateUrlScanResponse, PrivateUrlsClient, Votes,
 };
 pub use references::{CreateReferenceRequest, Reference, ReferencesClient};
+pub use resolutions::{Resolution, ResolutionsClient};
 pub use retrohunt::{
     Corpus, CreateRetrohuntJobRequest, JobStatus, MatchingFileContext, RetrohuntClient,
     RetrohuntJob, RetrohuntMatchingFile, TimeRange,
 };
+pub use saved_searches::{NewSavedSearch, SavedSearch, SavedSearchUpdate, SavedSearchesClient};
 pub use search::{
     FileSearchResult, SearchClient, SearchObject, SearchOrder, SearchPage, SearchResult,
     SnippetResponse,
 };
+pub use sharing::{AccessContext, AccessRole};
 pub use sigma_rules::{SigmaRule, SigmaRuleResponse, SigmaRulesClient};
+pub use submissions::{Submission, SubmissionsClient};
 pub use threat_actors::{RelationshipOrder, ThreatActor, ThreatActorOrder, ThreatActorsClient};
 pub use url_utils::{
     EndpointBuilder, Endpoints, QueryBuilder, VT_API_BASE, VirusTotalUrlBuilder,
     build_query_string, encode_path_segment, validate_domain, validate_hash, validate_ip,
 };
 pub use urls::{Url, UrlClient};
+pub use usage::{ApiUsage, GroupQuotaName, OverallQuota, QuotaUse, UsagePeriod};
 pub use users::{
     ApiQuota, User, UserAttributes, UserPrivileges, UserQuotas, UserResponse, UserUpdate,
     UserUpdateAttributes, UserUpdateRequest, UsersClient,

@@ -21,14 +21,11 @@ pub async fn test_behavior_analysis(
 }
 
 /// Display behavior reports
-pub fn display_behavior_reports(behaviors: &[virustotal_rs::FileBehavior]) {
+pub fn display_behavior_reports(behaviors: &[virustotal_rs::PrivateFileBehavior]) {
     for (i, behavior) in behaviors.iter().enumerate().take(3) {
         println!("\n  Behavior #{}", i + 1);
-        if let Some(sandbox_name) = &behavior.data.attributes.sandbox_name {
+        if let Some(sandbox_name) = &behavior.object.attributes.sandbox_name {
             println!("    Sandbox: {}", sandbox_name);
-        }
-        if let Some(analysis_date) = &behavior.data.attributes.analysis_date {
-            println!("    Date: {}", analysis_date);
         }
     }
 }

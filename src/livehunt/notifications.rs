@@ -69,6 +69,9 @@ fn build_query_url_with_numeric(
 
 impl<'a> LivehuntClient<'a> {
     /// Get Livehunt notifications
+    #[deprecated(
+        note = "VirusTotal replaced Livehunt notifications with the IoC stream. Use ioc_stream().get_stream() with descriptors_only"
+    )]
     pub async fn list_notifications(
         &self,
         filter: Option<&str>,
@@ -87,13 +90,20 @@ impl<'a> LivehuntClient<'a> {
 
         if let Some(o) = order {
             let separator = if url.contains('?') { "&" } else { "?" };
-            url.push_str(&format!("{}order={}", separator, o.to_string()));
+            url.push_str(&format!(
+                "{}order={}",
+                separator,
+                urlencoding::encode(o.to_string())
+            ));
         }
 
         self.client.get(&url).await
     }
 
     /// List notifications with pagination support
+    #[deprecated(
+        note = "VirusTotal replaced Livehunt notifications with the IoC stream. Use ioc_stream().get_stream_iterator() with descriptors_only"
+    )]
     pub fn list_notifications_iterator(
         &self,
         filter: Option<&str>,
@@ -110,7 +120,11 @@ impl<'a> LivehuntClient<'a> {
 
         if let Some(o) = order {
             let separator = if url.contains('?') { "&" } else { "?" };
-            url.push_str(&format!("{}order={}", separator, o.to_string()));
+            url.push_str(&format!(
+                "{}order={}",
+                separator,
+                urlencoding::encode(o.to_string())
+            ));
         }
 
         CollectionIterator::new(self.client, url)
@@ -127,7 +141,7 @@ impl<'a> LivehuntClient<'a> {
     /// Get a specific notification
     pub async fn get_notification(&self, notification_id: &str) -> Result<LivehuntNotification> {
         let url = self.build_notification_id_url(notification_id);
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Delete a specific notification
@@ -143,6 +157,9 @@ impl<'a> LivehuntClient<'a> {
     }
 
     /// Retrieve file objects for notifications
+    #[deprecated(
+        note = "VirusTotal replaced Livehunt notifications with the IoC stream. Use ioc_stream().get_stream()"
+    )]
     pub async fn list_notification_files(
         &self,
         filter: Option<&str>,

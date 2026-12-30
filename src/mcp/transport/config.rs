@@ -1,8 +1,4 @@
-#[cfg(feature = "mcp-jwt")]
-use super::http::run_http_server_with_config;
-#[cfg(feature = "mcp-oauth")]
-use super::http::run_http_server_with_oauth;
-use super::{http::run_http_server, stdio::run_stdio_server};
+use super::{http::run_http_server_with_auth, stdio::run_stdio_server};
 use crate::mcp::McpResult;
 #[cfg(feature = "mcp-jwt")]
 use crate::mcp::auth::JwtConfig;
@@ -19,6 +15,12 @@ pub struct ServerConfig {
     pub api_tier: crate::ApiTier,
     /// Server address for HTTP mode (optional)
     pub http_addr: Option<SocketAddr>,
+    /// Web pages that may use the HTTP server, such as `https://app.example.com`.
+    /// With a sign-in, pages on `localhost` and the loopback addresses `127.0.0.0/8` and
+    /// `[::1]` may too. A page on a LAN address must be listed, also when this machine
+    /// serves it. Without a sign-in, list every origin whose pages may read replies,
+    /// `http://localhost:6274` included.
+    pub allowed_origins: Vec<String>,
     /// Enable debug logging
     pub debug: bool,
     /// JWT authentication configuration (optional)
@@ -36,6 +38,7 @@ impl Default for ServerConfig {
             api_key: String::new(),
             api_tier: crate::ApiTier::Public,
             http_addr: None,
+            allowed_origins: Vec::new(),
             debug: false,
             #[cfg(feature = "mcp-jwt")]
             jwt_config: None,
@@ -66,6 +69,12 @@ impl ServerConfig {
     /// Set HTTP server address (enables HTTP mode)
     pub fn http_addr(mut self, addr: SocketAddr) -> Self {
         self.http_addr = Some(addr);
+        self
+    }
+
+    /// Let a web page use the HTTP server, by its origin (`https://app.example.com`)
+    pub fn allow_origin(mut self, origin: impl Into<String>) -> Self {
+        self.allowed_origins.push(origin.into());
         self
     }
 
@@ -158,7 +167,7 @@ impl ServerConfig {
         }
 
         // No authentication - basic server
-        run_http_server(client, addr).await
+        run_http_server_with_auth(client, addr, None, None, &self.allowed_origins).await
     }
 
     /// Try to run OAuth server if configuration is available
@@ -171,7 +180,14 @@ impl ServerConfig {
         if let Some(oauth_config) = &self.oauth_config {
             self.log_oauth_info();
             return Some(
-                run_http_server_with_oauth(client.clone(), addr, oauth_config.clone()).await,
+                run_http_server_with_auth(
+                    client.clone(),
+                    addr,
+                    None,
+                    Some(oauth_config.clone()),
+                    &self.allowed_origins,
+                )
+                .await,
             );
         }
         None
@@ -197,7 +213,14 @@ impl ServerConfig {
         if let Some(jwt_config) = &self.jwt_config {
             self.log_jwt_info();
             return Some(
-                run_http_server_with_config(client.clone(), addr, Some(jwt_config.clone())).await,
+                run_http_server_with_auth(
+                    client.clone(),
+                    addr,
+                    Some(jwt_config.clone()),
+                    None,
+                    &self.allowed_origins,
+                )
+                .await,
             );
         }
         None
@@ -289,6 +312,8 @@ pub fn server_config_from_env() -> McpResult<ServerConfig> {
         .debug(std::env::var("DEBUG").is_ok());
 
     config = apply_http_addr_from_env(config)?;
+    let origins = std::env::var("MCP_ALLOWED_ORIGINS").unwrap_or_default();
+    config.allowed_origins = split_origins(&origins);
 
     #[cfg(feature = "mcp-oauth")]
     {
@@ -336,6 +361,15 @@ fn apply_http_addr_from_env(mut config: ServerConfig) -> McpResult<ServerConfig>
         config = config.http_addr(addr);
     }
     Ok(config)
+}
+
+/// Read a comma-separated list. The server checks each entry when it starts.
+fn split_origins(value: &str) -> Vec<String> {
+    let origins = value.split(',').map(str::trim);
+    origins
+        .filter(|origin| !origin.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(feature = "mcp-oauth")]
@@ -466,6 +500,24 @@ mod tests {
             .unwrap(),
             "http://127.0.0.1:8080/callback"
         );
+    }
+
+    #[test]
+    fn allowed_origins_come_from_a_comma_separated_list() {
+        assert!(split_origins(" , ").is_empty());
+        let origins = split_origins("https://a.example, https://b.example:8443 ,");
+        assert_eq!(origins, ["https://a.example", "https://b.example:8443"]);
+    }
+
+    /// A mistyped origin stops the server instead of being ignored.
+    #[tokio::test]
+    async fn an_invalid_allowed_origin_stops_startup() {
+        let config = ServerConfig::new()
+            .api_key("fixture-api-key")
+            .http_addr("127.0.0.1:0".parse().unwrap())
+            .allow_origin("*");
+        let error = config.run().await.unwrap_err().to_string();
+        assert!(error.contains("Invalid allowed origin"), "{error}");
     }
 
     #[test]

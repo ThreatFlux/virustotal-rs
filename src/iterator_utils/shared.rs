@@ -57,7 +57,8 @@ impl QueryUrlBuilder {
 
     /// Add an order parameter
     pub fn order(mut self, order: &str) -> Self {
-        self.params.push(("order".to_string(), order.to_string()));
+        self.params
+            .push(("order".to_string(), urlencoding::encode(order).to_string()));
         self
     }
 
@@ -200,10 +201,11 @@ impl RelationshipUrlBuilder {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> String {
-        QueryUrlBuilder::new(base_url)
-            .optional_param("limit", limit)
-            .optional_param("cursor", cursor)
-            .build_clean()
+        let mut builder = QueryUrlBuilder::new(base_url).optional_param("limit", limit);
+        if let Some(cursor) = cursor {
+            builder = builder.cursor(cursor);
+        }
+        builder.build_clean()
     }
 }
 

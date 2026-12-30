@@ -1,6 +1,8 @@
 use crate::client::Client;
 use crate::error::Result;
+use crate::graphs::PermissionDescriptor;
 use crate::objects::{Collection, CollectionIterator, Object};
+use crate::sharing::{self, AccessContext, AccessRole};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::HashMap;
 
@@ -126,7 +128,7 @@ impl PrivateUrlsClient {
             params.push(format!("limit={}", limit));
         }
         if let Some(cursor) = cursor {
-            params.push(format!("cursor={}", cursor));
+            params.push(format!("cursor={}", urlencoding::encode(cursor)));
         }
 
         if !params.is_empty() {
@@ -134,7 +136,37 @@ impl PrivateUrlsClient {
             endpoint.push_str(&params.join("&"));
         }
 
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
+    }
+
+    fn access_list(url_id: &str, role: AccessRole) -> String {
+        format!(
+            "private/urls/{}/relationships/{}",
+            urlencoding::encode(url_id),
+            role.relationship()
+        )
+    }
+
+    /// Let members of your group, or the whole group, see or edit a private URL.
+    ///
+    /// Someone who already has the other role moves to this one.
+    pub async fn grant_access(
+        &self,
+        url_id: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::grant(&self.client, &Self::access_list(url_id, role), who).await
+    }
+
+    /// Take access to a private URL away.
+    pub async fn revoke_access(
+        &self,
+        url_id: &str,
+        role: AccessRole,
+        who: &[PermissionDescriptor],
+    ) -> Result<()> {
+        sharing::revoke(&self.client, &Self::access_list(url_id, role), who).await
     }
 
     /// Get relationship descriptors (IDs only)
@@ -145,8 +177,13 @@ impl PrivateUrlsClient {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> Result<Collection<HashMap<String, serde_json::Value>>> {
-        self.get_relationship(url_id, relationship, limit, cursor)
-            .await
+        self.get_relationship(
+            url_id,
+            &format!("relationships/{relationship}"),
+            limit,
+            cursor,
+        )
+        .await
     }
 
     /// Create an iterator for URL relationships
@@ -299,25 +336,30 @@ pub struct PrivateUrlResponse {
 pub struct PrivateUrl {
     #[serde(flatten)]
     pub object: Object<PrivateUrlAttributes>,
+    /// How you can use the URL's report
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_attributes: Option<AccessContext>,
 }
 
 /// Private URL attributes
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PrivateUrlAttributes {
     /// URL
     pub url: Option<String>,
 
     /// Final URL after redirects
+    #[serde(rename = "last_final_url", alias = "final_url")]
     pub final_url: Option<String>,
 
     /// Title of the page
     pub title: Option<String>,
 
     /// Response headers
+    #[serde(rename = "last_http_response_headers", alias = "response_headers")]
     pub response_headers: Option<HashMap<String, String>>,
 
     /// HTML meta tags
-    pub html_meta: Option<HashMap<String, String>>,
+    pub html_meta: Option<HashMap<String, Vec<String>>>,
 
     /// Reputation score
     pub reputation: Option<i64>,
@@ -366,6 +408,20 @@ pub struct PrivateUrlAttributes {
 
     /// Last submission date  
     pub last_submission_date: Option<i64>,
+
+    /// Top-level domain
+    pub tld: Option<String>,
+
+    /// When the report is deleted (Unix timestamp)
+    pub expiration: Option<i64>,
+
+    /// Sightings of each tracker, keyed by tracker name
+    #[serde(default, deserialize_with = "crate::urls::trackers")]
+    pub trackers: Option<HashMap<String, Vec<crate::urls::TrackerInfo>>>,
+
+    /// Additional attributes
+    #[serde(flatten)]
+    pub additional_attributes: HashMap<String, serde_json::Value>,
 }
 
 /// Analysis statistics

@@ -1,6 +1,7 @@
 use crate::client::Client;
 use crate::error::Result;
 use crate::objects::{Collection, CollectionIterator};
+use crate::usage::{ApiUsage, OverallQuota, UsagePeriod};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -16,7 +17,7 @@ impl UsersClient {
 
     /// Helper to build user endpoint URL
     fn build_user_endpoint(&self, id: &str) -> String {
-        format!("users/{}", id)
+        format!("users/{}", urlencoding::encode(id))
     }
 
     /// Helper to build query parameters
@@ -26,7 +27,7 @@ impl UsersClient {
             params.push(format!("limit={}", l));
         }
         if let Some(c) = cursor {
-            params.push(format!("cursor={}", c));
+            params.push(format!("cursor={}", urlencoding::encode(c)));
         }
 
         if !params.is_empty() {
@@ -46,9 +47,13 @@ impl UsersClient {
         use_relationships_path: bool,
     ) -> String {
         let base_endpoint = if use_relationships_path {
-            format!("users/{}/relationships/{}", id, relationship)
+            format!(
+                "users/{}/relationships/{}",
+                urlencoding::encode(id),
+                relationship
+            )
         } else {
-            format!("users/{}/{}", id, relationship)
+            format!("users/{}/{}", urlencoding::encode(id), relationship)
         };
 
         let query_params = self.build_query_params(limit, cursor);
@@ -136,9 +141,24 @@ impl UsersClient {
             .await
     }
 
+    /// Get the API requests that a user made, by endpoint.
+    ///
+    /// `id` is a user ID or API key. Only the user and administrators of their group
+    /// can read this.
+    pub async fn get_api_usage(&self, id: &str, period: &UsagePeriod) -> Result<ApiUsage> {
+        let endpoint = period.endpoint(self.build_user_endpoint(id));
+        self.client.get_object(&endpoint).await
+    }
+
+    /// Get a user's own limits and those shared with their group, by quota name.
+    pub async fn get_overall_quotas(&self, id: &str) -> Result<HashMap<String, OverallQuota>> {
+        let endpoint = format!("{}/overall_quotas", self.build_user_endpoint(id));
+        self.client.get_object(&endpoint).await
+    }
+
     /// Get objects related to a user
     ///
-    /// Retrieves related objects IDs for a user. Some relationships are only
+    /// Retrieves the objects related to a user. Some relationships are only
     /// accessible to account owners and group admins.
     ///
     /// # Arguments
@@ -164,7 +184,7 @@ impl UsersClient {
         cursor: Option<&str>,
     ) -> Result<Collection<T>> {
         let endpoint = self.build_relationship_endpoint(id, relationship, limit, cursor, false);
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get object descriptors related to a user
@@ -185,7 +205,7 @@ impl UsersClient {
         cursor: Option<&str>,
     ) -> Result<Collection<T>> {
         let endpoint = self.build_relationship_endpoint(id, relationship, limit, cursor, true);
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get an iterator for user relationships
@@ -194,7 +214,10 @@ impl UsersClient {
         id: &str,
         relationship: &str,
     ) -> CollectionIterator<'_, T> {
-        CollectionIterator::new(&self.client, format!("users/{}/{}", id, relationship))
+        CollectionIterator::new(
+            &self.client,
+            format!("users/{}/{}", urlencoding::encode(id), relationship),
+        )
     }
 }
 

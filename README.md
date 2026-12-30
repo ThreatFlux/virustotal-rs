@@ -50,7 +50,7 @@ The `main` branch can be ahead of the newest crates.io release. To test unreleas
 cargo add virustotal-rs --git https://github.com/ThreatFlux/virustotal-rs.git
 ```
 
-Consumers require Rust 1.97.1 or newer. Development and CI use stable Rust 1.99.0. <!-- docs-msrv:1.97.1 -->
+Consumers require Rust 1.97.1 or newer. Development and CI use stable Rust 1.101.0. <!-- docs-msrv:1.97.1 -->
 
 ## Quick start
 
@@ -110,7 +110,7 @@ The contract check keeps this table aligned with `Cargo.toml`.
 | Feature | Default | Purpose |
 | --- | --- | --- |
 | `default` | Yes | Empty feature set; core async SDK only |
-| `gti` | No | Adds licensed Google Threat Intelligence collection and hourly feed clients |
+| `gti` | No | Adds licensed Google Threat Intelligence clients: collections, hourly feeds, threat profiles, reports, vulnerabilities, and bulk indicator summaries |
 | `cli` | No | Enables the `vt-cli` download workflow and its dependencies |
 | `elasticsearch` | No | Empty compatibility alias; REST indexing helpers and examples require `cli` |
 | `mcp` | No | Enables the MCP server runtime and transports |
@@ -124,7 +124,7 @@ The contract check keeps this table aligned with `Cargo.toml`.
 
 - The client sends the API key in the `x-apikey` header over HTTPS, matching [VirusTotal authentication guidance](https://docs.virustotal.com/reference/authentication). Never log, commit, or expose the key.
 - `ApiTier::Public` enforces an in-process limit of 4 requests per minute and 500 requests per client day. `ApiTier::Premium` disables that local limiter, but VirusTotal's [account quotas](https://docs.virustotal.com/docs/consumption-quotas-handled) remain authoritative.
-- Core client requests use a 30-second timeout and are not retried automatically. Use `RetryUtils::retry_request` deliberately for idempotent operations.
+- Core client requests use a 30-second timeout, or 15 minutes for an upload over 32 MB, and are not retried automatically. Use `RetryUtils::retry_request` deliberately for idempotent operations.
 - A custom base URL receives your API key. Configure only a trusted HTTPS endpoint whose base path ends in `/`, such as the default `https://www.virustotal.com/api/v3/`.
 - Uploads, URL submissions, comments, votes, and lifecycle APIs mutate remote state. Review the example before running it and confirm that your use complies with the [VirusTotal API terms and access rules](https://docs.virustotal.com/reference/getting-started).
 - Private scanning and advanced intelligence APIs require separate account privileges. Consult VirusTotal's [private scanning documentation](https://docs.virustotal.com/docs/private-scanning) before sending sensitive content.
@@ -170,7 +170,9 @@ SERVER_MODE=stdio VIRUSTOTAL_API_KEY="your-api-key" \
   cargo run --locked --features mcp --bin mcp_server
 ```
 
-Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer.
+Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authentication layer, then turn it on when you start the server. JWT needs `ENABLE_JWT` and `JWT_SECRET`, and `MCP_AUTH_USERNAME` and `MCP_AUTH_PASSWORD` for the login that hands out tokens. OAuth needs `ENABLE_OAUTH`, `OAUTH_AUTH_SERVER_URL`, and `OAUTH_REDIRECT_URI`.
+
+The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a site's pages use the server, list it in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`. The server asks for a sign-in only when it is built with `mcp-jwt` or `mcp-oauth` and started with these settings. Without a sign-in, every page on a listed site can use your API key.
 
 ## Documentation
 
@@ -191,7 +193,7 @@ make test
 make ci-local
 ```
 
-The repository pins stable Rust 1.99.0 in `rust-toolchain.toml`; consumers retain an MSRV of 1.97.1. See [CONTRIBUTING.md](CONTRIBUTING.md) for the validation matrix and pull-request expectations.
+The repository pins stable Rust 1.101.0 in `rust-toolchain.toml`; consumers retain an MSRV of 1.97.1. See [CONTRIBUTING.md](CONTRIBUTING.md) for the validation matrix and pull-request expectations.
 
 ## Support and security
 
@@ -215,8 +217,9 @@ Built and maintained by [ThreatFlux](https://github.com/ThreatFlux)
 
 ### Google Threat Intelligence
 
-Enable the `gti` feature for licensed read-only collection search, batch downloads
-and streaming hourly IOC deltas. Supply an integration name and version. See the
+Enable the `gti` feature for licensed collection search, batch downloads,
+streaming hourly IOC deltas, threat profiles, reports, vulnerabilities, and bulk
+indicator summaries. Supply an integration name and version. See the
 [Google TIP integration guide](https://gtidocs.virustotal.com/docs/tip-integration-guide).
 
 ```rust,no_run
@@ -234,6 +237,14 @@ for report in reports.data {
 # Ok(())
 # }
 ```
+
+`gti.threat_profiles()`, `gti.reports()`, and `gti.vulnerabilities()` cover those
+resources, and `gti.mitre_tree(id)` and `gti.subscribe(id, preferences)` work for any
+threat. `gti.summarize(&iocs)` looks up as many as 1,000 indicators at once. VirusTotal
+adds the indicators you send to its dataset, where the community can see them.
+
+To get GTI's verdict (`gti_assessment`) on ordinary file, URL, domain, and IP address
+reports, name your tool with `ClientBuilder::tool("ExampleTIP/1.0")`.
 
 Follow each page's `meta.cursor` until absent. For hourly packages use
 `gti.deltas(utc_hour, kind)` and read `next_indicator()` through clean EOF.

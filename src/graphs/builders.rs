@@ -14,32 +14,54 @@ impl CreateGraphRequest {
                     visibility: None,
                     tags: None,
                     graph_data: None,
+                    private: None,
+                    nodes: None,
+                    links: None,
                 },
             },
         }
     }
 
     /// Set description
+    #[deprecated(
+        since = "1.0.0",
+        note = "Graphs have no separate description. Their name is the description that VirusTotal shows"
+    )]
     pub fn with_description(mut self, description: String) -> Self {
         self.data.attributes.description = Some(description);
         self
     }
 
     /// Set graph type
+    #[deprecated(note = "The graphs API has no such attribute")]
     pub fn with_graph_type(mut self, graph_type: String) -> Self {
         self.data.attributes.graph_type = Some(graph_type);
         self
     }
 
-    /// Set visibility
+    /// Choose who can see the graph
     pub fn with_visibility(mut self, visibility: GraphVisibility) -> Self {
         self.data.attributes.visibility = Some(visibility.to_string().to_owned());
+        self.data.attributes.private = Some(matches!(visibility, GraphVisibility::Private));
         self
     }
 
     /// Set tags
+    #[deprecated(note = "The graphs API has no such attribute")]
     pub fn with_tags(mut self, tags: Vec<String>) -> Self {
         self.data.attributes.tags = Some(tags);
+        self
+    }
+
+    /// Set the entities in the graph
+    pub fn with_nodes(mut self, nodes: Vec<GraphNode>) -> Self {
+        self.data.attributes.nodes = Some(nodes);
+        self
+    }
+
+    /// Set the connections between the entities
+    pub fn with_links(mut self, links: Vec<GraphLink>) -> Self {
+        self.data.attributes.links = Some(links);
         self
     }
 
@@ -70,26 +92,45 @@ impl UpdateGraphRequest {
     }
 
     /// Update description
+    #[deprecated(
+        since = "1.0.0",
+        note = "Graphs have no separate description. Their name is the description that VirusTotal shows"
+    )]
     pub fn with_description(mut self, description: String) -> Self {
         self.data.attributes.description = Some(description);
         self
     }
 
     /// Update graph type
+    #[deprecated(note = "The graphs API has no such attribute")]
     pub fn with_graph_type(mut self, graph_type: String) -> Self {
         self.data.attributes.graph_type = Some(graph_type);
         self
     }
 
-    /// Update visibility
+    /// Change who can see the graph
     pub fn with_visibility(mut self, visibility: GraphVisibility) -> Self {
         self.data.attributes.visibility = Some(visibility.to_string().to_owned());
+        self.data.attributes.private = Some(matches!(visibility, GraphVisibility::Private));
         self
     }
 
     /// Update tags
+    #[deprecated(note = "The graphs API has no such attribute")]
     pub fn with_tags(mut self, tags: Vec<String>) -> Self {
         self.data.attributes.tags = Some(tags);
+        self
+    }
+
+    /// Replace the entities in the graph
+    pub fn with_nodes(mut self, nodes: Vec<GraphNode>) -> Self {
+        self.data.attributes.nodes = Some(nodes);
+        self
+    }
+
+    /// Replace the connections between the entities
+    pub fn with_links(mut self, links: Vec<GraphLink>) -> Self {
+        self.data.attributes.links = Some(links);
         self
     }
 

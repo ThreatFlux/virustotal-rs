@@ -25,7 +25,7 @@ Environment helpers and binaries use these variables:
 | `ClientUtils::from_common_env()` | First present: `VIRUSTOTAL_API_KEY`, `VT_API_KEY`, `VTI_API_KEY` |
 | `ClientUtils::from_private_env()` | First present: `VT_PRIVATE_API_KEY`, `VIRUSTOTAL_PRIVATE_API_KEY` |
 | `vt-cli` | `--api-key`, then `VTI_API_KEY` |
-| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` |
+| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` and `MCP_ALLOWED_ORIGINS` (comma-separated web origins whose pages may use the HTTP server) |
 
 Use `VIRUSTOTAL_API_KEY` for new library integrations. The additional names exist for compatibility with existing applications and examples.
 
@@ -52,7 +52,9 @@ The retry and limiter compatibility setters remain callable, but `retry_config`,
 
 ## Base URL and timeout
 
-The default timeout covers each HTTP request and is 30 seconds. Both builders accept a `Duration` override.
+The default timeout covers each HTTP request and is 30 seconds. Both builders accept a `Duration` override. It includes the time to send an upload. Without an override, a file over 32 MB gets 15 minutes instead.
+
+Uploads, and the lookup of a one-time upload URL, go only to the configured service or to VirusTotal over HTTPS. A redirect or an upload address that points anywhere else is refused, and nothing is sent there. Transport errors leave out the address, and redirects don't pass it on as a referrer, because it can hold a password or a signature. Error text that the service sends is passed on as it is.
 
 The base URL is joined with relative endpoint paths. A custom URL should therefore:
 
@@ -61,7 +63,7 @@ The base URL is joined with relative endpoint paths. A custom URL should therefo
 - include the required API version path; and
 - end with `/` so URL joining preserves the final path segment.
 
-The SDK sends `x-apikey` to the configured base URL. Never use an untrusted proxy or an accidental non-production host with a real key.
+The SDK sends `x-apikey` to the configured base URL. An upload may also go to VirusTotal itself, but only when the upload URL or a redirect points there. Calls other than uploads and the `gti` client follow a redirect with the same header. Never use an untrusted proxy or an accidental non-production host with a real key.
 
 ## Rate limits and quotas
 

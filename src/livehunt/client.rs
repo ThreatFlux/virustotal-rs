@@ -23,10 +23,10 @@ impl<'a> LivehuntClient<'a> {
             params.push(format!("filter={}", urlencoding::encode(f)));
         }
         if let Some(o) = order {
-            params.push(format!("order={}", o.to_string()));
+            params.push(format!("order={}", urlencoding::encode(o.to_string())));
         }
         if let Some(l) = limit {
-            params.push(format!("limit={}&", l));
+            params.push(format!("limit={}", l));
         }
         if let Some(c) = cursor {
             params.push(format!("cursor={}", urlencoding::encode(c)));
@@ -64,7 +64,7 @@ impl<'a> LivehuntClient<'a> {
         request: &CreateLivehuntRulesetRequest,
     ) -> Result<LivehuntRuleset> {
         self.client
-            .post("intelligence/hunting_rulesets", request)
+            .post_object("intelligence/hunting_rulesets", request)
             .await
     }
 
@@ -73,7 +73,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}",
             urlencoding::encode(ruleset_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     pub async fn update_ruleset(
@@ -85,7 +85,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}",
             urlencoding::encode(ruleset_id)
         );
-        self.client.patch(&url, request).await
+        self.client.patch_object(&url, request).await
     }
 
     pub async fn delete_ruleset(&self, ruleset_id: &str) -> Result<()> {
@@ -96,10 +96,31 @@ impl<'a> LivehuntClient<'a> {
         self.client.delete(&url).await
     }
 
-    pub async fn delete_all_rulesets(&self, _username: &str) -> Result<OperationResponse> {
-        Err(crate::Error::unknown(
-            "delete_all_rulesets requires x-confirm-delete header support",
-        ))
+    /// Delete every ruleset you own, and give up editing the ones shared with you.
+    ///
+    /// This can't be undone. VirusTotal asks for your own username as the
+    /// confirmation. The work runs in the background: follow the returned `id`, if
+    /// there is one, with [`Client::operations`](crate::Client::operations).
+    pub async fn delete_all_rulesets(&self, username: &str) -> Result<OperationResponse> {
+        if username.trim().is_empty() {
+            return Err(crate::Error::bad_request(
+                "Deleting all rulesets needs your username as confirmation",
+            ));
+        }
+        let operation: Option<crate::operations::Operation> = self
+            .client
+            .delete_object_with_header(
+                "intelligence/hunting_rulesets",
+                "x-confirm-delete",
+                username,
+            )
+            .await?;
+        let operation = operation.map(|operation| operation.object);
+        Ok(OperationResponse {
+            id: operation.as_ref().map(|operation| operation.id.clone()),
+            status: operation.and_then(|operation| operation.attributes.status),
+            error: None,
+        })
     }
 
     pub async fn check_editor_permission(
@@ -124,7 +145,7 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}/relationships/editors",
             urlencoding::encode(ruleset_id)
         );
-        self.client.post(&url, request).await
+        self.client.post_no_content(&url, request).await
     }
 
     pub async fn revoke_edit_permission(
@@ -149,7 +170,28 @@ impl<'a> LivehuntClient<'a> {
             "intelligence/hunting_rulesets/{}/relationships/owner",
             urlencoding::encode(ruleset_id)
         );
-        self.client.post(&url, request).await
+        self.client.post_no_content(&url, request).await
+    }
+
+    /// Get the objects related to a ruleset, such as `owner` or `editors`.
+    pub async fn get_relationship<T>(
+        &self,
+        ruleset_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<T>>
+    where
+        T: serde::de::DeserializeOwned,
+    {
+        let endpoint = crate::url_utils::EndpointBuilder::new()
+            .raw_segment("intelligence/hunting_rulesets")
+            .segment(ruleset_id)
+            .segment(relationship)
+            .query_opt("limit", limit)
+            .query_opt("cursor", cursor)
+            .build();
+        self.client.get_related(&endpoint).await
     }
 
     pub async fn get_relationship_descriptors<T>(
@@ -177,7 +219,7 @@ impl<'a> LivehuntClient<'a> {
         }
 
         url.pop();
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

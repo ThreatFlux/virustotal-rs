@@ -14,9 +14,13 @@ impl GroupsClient {
         Self { client }
     }
 
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
     /// Helper to build group endpoint URL
     fn build_group_endpoint(&self, id: &str) -> String {
-        format!("groups/{}", id)
+        format!("groups/{}", urlencoding::encode(id))
     }
 
     /// Helper to build query parameters
@@ -26,7 +30,7 @@ impl GroupsClient {
             params.push(format!("limit={}", l));
         }
         if let Some(c) = cursor {
-            params.push(format!("cursor={}", c));
+            params.push(format!("cursor={}", urlencoding::encode(c)));
         }
 
         if !params.is_empty() {
@@ -46,9 +50,13 @@ impl GroupsClient {
         use_relationships_path: bool,
     ) -> String {
         let base_endpoint = if use_relationships_path {
-            format!("groups/{}/relationships/{}", id, relationship)
+            format!(
+                "groups/{}/relationships/{}",
+                urlencoding::encode(id),
+                relationship
+            )
         } else {
-            format!("groups/{}/{}", id, relationship)
+            format!("groups/{}/{}", urlencoding::encode(id), relationship)
         };
 
         let query_params = self.build_query_params(limit, cursor);
@@ -77,7 +85,9 @@ impl GroupsClient {
     ) -> String {
         format!(
             "groups/{}/relationships/{}/{}",
-            group_id, relationship, user_id
+            urlencoding::encode(group_id),
+            relationship,
+            urlencoding::encode(user_id)
         )
     }
 
@@ -179,10 +189,13 @@ impl GroupsClient {
     pub async fn add_administrators(&self, id: &str, user_emails: Vec<&str>) -> Result<()> {
         let endpoint = self.build_relationship_endpoint(id, "administrators", None, None, true);
         let request = self.create_user_list(user_emails);
-        self.client.post(&endpoint, &request).await
+        self.client.post_no_content(&endpoint, &request).await
     }
 
     /// Check if a user is a group admin
+    ///
+    /// Returns the answer VirusTotal gives. A request that fails is an error, never
+    /// `false` or `true`, so treat an error as "unknown" in an access decision.
     ///
     /// # Arguments
     /// * `id` - Group ID
@@ -199,10 +212,8 @@ impl GroupsClient {
     /// ```
     pub async fn is_administrator(&self, id: &str, user_id: &str) -> Result<bool> {
         let endpoint = self.build_user_relationship_endpoint(id, "administrators", user_id);
-        match self.client.get::<serde_json::Value>(&endpoint).await {
-            Ok(_) => Ok(true),
-            Err(_) => Ok(false),
-        }
+        let response: MembershipCheck = self.client.get(&endpoint).await?;
+        Ok(response.data)
     }
 
     /// Revoke group admin permissions from a user
@@ -248,6 +259,9 @@ impl GroupsClient {
 
     /// Check if a user is a group member
     ///
+    /// Returns the answer VirusTotal gives. A request that fails is an error, never
+    /// `false` or `true`, so treat an error as "unknown" in an access decision.
+    ///
     /// # Arguments
     /// * `id` - Group ID
     /// * `user_id` - User ID to check
@@ -263,10 +277,8 @@ impl GroupsClient {
     /// ```
     pub async fn is_member(&self, id: &str, user_id: &str) -> Result<bool> {
         let endpoint = self.build_user_relationship_endpoint(id, "users", user_id);
-        match self.client.get::<MembershipCheck>(&endpoint).await {
-            Ok(response) => Ok(response.data),
-            Err(_) => Ok(false),
-        }
+        let response: MembershipCheck = self.client.get(&endpoint).await?;
+        Ok(response.data)
     }
 
     /// Remove a user from a group
@@ -311,7 +323,7 @@ impl GroupsClient {
     pub async fn add_users(&self, id: &str, user_emails: Vec<&str>) -> Result<()> {
         let endpoint = self.build_relationship_endpoint(id, "users", None, None, true);
         let request = self.create_user_list(user_emails);
-        self.client.post(&endpoint, &request).await
+        self.client.post_no_content(&endpoint, &request).await
     }
 
     /// Get objects related to a group
@@ -341,7 +353,7 @@ impl GroupsClient {
         cursor: Option<&str>,
     ) -> Result<Collection<T>> {
         let endpoint = self.build_relationship_endpoint(id, relationship, limit, cursor, false);
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get object descriptors related to a group
@@ -362,7 +374,7 @@ impl GroupsClient {
         cursor: Option<&str>,
     ) -> Result<Collection<T>> {
         let endpoint = self.build_relationship_endpoint(id, relationship, limit, cursor, true);
-        self.client.get(&endpoint).await
+        self.client.get_related(&endpoint).await
     }
 
     /// Get an iterator for group relationships
@@ -371,7 +383,10 @@ impl GroupsClient {
         id: &str,
         relationship: &str,
     ) -> CollectionIterator<'_, T> {
-        CollectionIterator::new(&self.client, format!("groups/{}/{}", id, relationship))
+        CollectionIterator::new(
+            &self.client,
+            format!("groups/{}/{}", urlencoding::encode(id), relationship),
+        )
     }
 }
 

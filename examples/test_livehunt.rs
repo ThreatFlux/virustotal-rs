@@ -252,6 +252,9 @@ async fn test_permission_operations(
 }
 
 /// Execute the list notifications API call
+///
+/// New code reads matches from `client.ioc_stream()` instead.
+#[allow(deprecated)]
 async fn execute_list_notifications_api_call(
     livehunt: &virustotal_rs::LivehuntClient<'_>,
 ) -> Result<virustotal_rs::Collection<virustotal_rs::LivehuntNotification>, virustotal_rs::Error> {
@@ -320,6 +323,7 @@ fn display_notifications(notifications: &[virustotal_rs::LivehuntNotification]) 
 }
 
 /// Test notification files listing
+#[allow(deprecated)]
 async fn test_notification_files(livehunt: &virustotal_rs::LivehuntClient<'_>) {
     print_step_header(6, "NOTIFICATION FILES");
 

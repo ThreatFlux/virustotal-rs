@@ -48,6 +48,9 @@ pub enum ZipFileStatus {
     Timeout,
     ErrorStarting,
     ErrorCreating,
+    /// A status added after this release
+    #[serde(other)]
+    Unknown,
 }
 
 /// Request to create a ZIP file
@@ -88,7 +91,9 @@ impl<'a> ZipFilesClient<'a> {
     /// The files are specified by their hashes (SHA-256, SHA-1, or MD5).
     /// The ZIP file creation is asynchronous - use `get_status()` to check progress.
     pub async fn create(&self, request: &CreateZipFileRequest) -> Result<ZipFile> {
-        self.client.post("intelligence/zip_files", request).await
+        self.client
+            .post_object("intelligence/zip_files", request)
+            .await
     }
 
     /// Check the status of a ZIP file
@@ -97,7 +102,7 @@ impl<'a> ZipFilesClient<'a> {
     /// When status is "finished", the file can be downloaded.
     pub async fn get_status(&self, zip_file_id: &str) -> Result<ZipFile> {
         let url = format!("intelligence/zip_files/{}", zip_file_id);
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get a download URL for a ZIP file
@@ -134,22 +139,20 @@ impl<'a> ZipFilesClient<'a> {
         for _ in 0..max_iterations {
             let status = self.get_status(zip_file_id).await?;
 
-            if let Some(ref file_status) = status.object.attributes.status {
-                match file_status {
-                    ZipFileStatus::Finished => return Ok(status),
-                    ZipFileStatus::Timeout
+            match status.object.attributes.status {
+                Some(ZipFileStatus::Finished) => return Ok(status),
+                Some(
+                    ref file_status @ (ZipFileStatus::Timeout
                     | ZipFileStatus::ErrorStarting
-                    | ZipFileStatus::ErrorCreating => {
-                        return Err(crate::Error::unknown(format!(
-                            "ZIP file creation failed with status: {:?}",
-                            file_status
-                        )));
-                    }
-                    _ => {
-                        // Still processing, wait before next poll
-                        tokio::time::sleep(tokio::time::Duration::from_secs(poll_interval)).await;
-                    }
+                    | ZipFileStatus::ErrorCreating),
+                ) => {
+                    return Err(crate::Error::unknown(format!(
+                        "ZIP file creation failed with status: {:?}",
+                        file_status
+                    )));
                 }
+                // Still processing, wait before next poll
+                _ => tokio::time::sleep(tokio::time::Duration::from_secs(poll_interval)).await,
             }
         }
 

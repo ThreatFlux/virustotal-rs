@@ -17,21 +17,32 @@
 //! - `VIRUSTOTAL_API_KEY`: Required `VirusTotal` API key
 //! - `SERVER_MODE`: "http" (default) or "stdio"
 //! - `HTTP_ADDR`: HTTP server address (default: "127.0.0.1:8080")
+//! - `MCP_ALLOWED_ORIGINS`: Comma-separated web origins that may use the HTTP server.
+//!   With a sign-in, pages on `localhost`, `127.0.0.0/8`, and `[::1]` may too. A page on
+//!   a LAN address must be listed, also when this machine serves it. Without a sign-in,
+//!   list every origin, `localhost` included.
 //! - `VIRUSTOTAL_API_TIER`: "Public" (default) or "Premium"
 //! - `LOG_LEVEL`: Log level (default: "info")
 //!
 //! Usage:
-//!   # HTTP server (default)
-//!   VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
-//!   
-//!   # Stdio server
-//!   SERVER_MODE=stdio VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
-//!   
-//!   # With JWT authentication
+//!
+//! ```bash
+//! # HTTP server (default)
+//! VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
+//!
+//! # Stdio server
+//! SERVER_MODE=stdio VIRUSTOTAL_API_KEY=your_key cargo run --bin mcp_server --features mcp
+//!
+//! # With JWT authentication. The feature alone adds no sign-in
+//! ENABLE_JWT=1 JWT_SECRET=your_secret VIRUSTOTAL_API_KEY=your_key \
+//!   MCP_AUTH_USERNAME=your_name MCP_AUTH_PASSWORD=your_password \
 //!   cargo run --bin mcp_server --features mcp-jwt
-//!   
-//!   # With OAuth authentication
+//!
+//! # With OAuth authentication. The feature alone adds no sign-in
+//! ENABLE_OAUTH=1 OAUTH_AUTH_SERVER_URL=https://auth.example.com \
+//!   OAUTH_REDIRECT_URI=https://mcp.example.com/callback VIRUSTOTAL_API_KEY=your_key \
 //!   cargo run --bin mcp_server --features mcp-oauth
+//! ```
 
 #[cfg(not(feature = "mcp"))]
 /// Explain the missing MCP build feature and exit unsuccessfully.

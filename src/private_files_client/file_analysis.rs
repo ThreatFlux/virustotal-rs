@@ -21,7 +21,7 @@ impl<'a> PrivateFilesClient<'a> {
             urlencoding::encode(sha256),
             urlencoding::encode(analysis_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get all analyses for a private file
@@ -76,7 +76,7 @@ impl<'a> PrivateFilesClient<'a> {
         }
 
         let empty_body = serde_json::json!({});
-        self.client.post(&url, &empty_body).await
+        self.client.post_object(&url, &empty_body).await
     }
 
     /// Helper method to build query parameters for reanalysis

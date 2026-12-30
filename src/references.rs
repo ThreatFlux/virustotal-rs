@@ -95,18 +95,18 @@ impl<'a> ReferencesClient<'a> {
 
     /// Create a new reference (requires special privileges)
     pub async fn create(&self, request: &CreateReferenceRequest) -> Result<Reference> {
-        self.client.post("references", request).await
+        self.client.post_object("references", request).await
     }
 
     /// Get a reference by ID (requires special privileges)
     pub async fn get(&self, reference_id: &str) -> Result<Reference> {
-        let url = format!("references/{}", reference_id);
-        self.client.get(&url).await
+        let url = format!("references/{}", urlencoding::encode(reference_id));
+        self.client.get_object(&url).await
     }
 
     /// Delete a reference (requires special privileges)
     pub async fn delete(&self, reference_id: &str) -> Result<()> {
-        let url = format!("references/{}", reference_id);
+        let url = format!("references/{}", urlencoding::encode(reference_id));
         self.client.delete(&url).await
     }
 
@@ -121,20 +121,24 @@ impl<'a> ReferencesClient<'a> {
     where
         T: serde::de::DeserializeOwned,
     {
-        let mut url = format!("references/{}/{}?", reference_id, relationship);
+        let mut url = format!(
+            "references/{}/{}?",
+            urlencoding::encode(reference_id),
+            relationship
+        );
 
         if let Some(l) = limit {
             url.push_str(&format!("limit={}&", l));
         }
 
         if let Some(c) = cursor {
-            url.push_str(&format!("cursor={}&", c));
+            url.push_str(&format!("cursor={}&", urlencoding::encode(c)));
         }
 
         // Remove trailing '&' or '?'
         url.pop();
 
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 
     /// Get object descriptors related to a reference
@@ -150,7 +154,8 @@ impl<'a> ReferencesClient<'a> {
     {
         let mut url = format!(
             "references/{}/relationships/{}?",
-            reference_id, relationship
+            urlencoding::encode(reference_id),
+            relationship
         );
 
         if let Some(l) = limit {
@@ -158,13 +163,13 @@ impl<'a> ReferencesClient<'a> {
         }
 
         if let Some(c) = cursor {
-            url.push_str(&format!("cursor={}&", c));
+            url.push_str(&format!("cursor={}&", urlencoding::encode(c)));
         }
 
         // Remove trailing '&' or '?'
         url.pop();
 
-        self.client.get(&url).await
+        self.client.get_related(&url).await
     }
 }
 

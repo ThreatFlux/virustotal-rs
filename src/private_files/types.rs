@@ -1,6 +1,7 @@
 //! Type definitions for private file operations
 
 use crate::objects::Object;
+use crate::sharing::AccessContext;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -9,6 +10,9 @@ use std::collections::HashMap;
 pub struct PrivateFile {
     #[serde(flatten)]
     pub object: Object<PrivateFileAttributes>,
+    /// How you can use the file
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_attributes: Option<AccessContext>,
 }
 
 /// Attributes for private file analysis
@@ -151,4 +155,8 @@ pub struct ProcessInfo {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub process_id: Option<String>,
+
+    /// Child processes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub children: Option<Vec<ProcessInfo>>,
 }

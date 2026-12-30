@@ -4,7 +4,7 @@
 //! behavior reports, MITRE data, dropped files, and detailed artifacts.
 
 use super::{PrivateFilesClient, Result};
-use crate::files::{FileBehavior, FileBehaviorSummary, MitreTrees};
+use crate::files::{FileBehaviorSummary, MitreTrees};
 use crate::objects::{Collection, CollectionIterator};
 use crate::private_files::{DroppedFile, PrivateFileBehavior};
 
@@ -20,7 +20,7 @@ impl<'a> PrivateFilesClient<'a> {
         sha256: &str,
         limit: Option<u32>,
         cursor: Option<&str>,
-    ) -> Result<Collection<FileBehavior>> {
+    ) -> Result<Collection<PrivateFileBehavior>> {
         let base_path = format!("private/files/{}/behaviours", urlencoding::encode(sha256));
         let url = Self::build_paginated_url(&base_path, limit, cursor);
         self.client.get(&url).await
@@ -37,7 +37,7 @@ impl<'a> PrivateFilesClient<'a> {
             "private/files/{}/behaviour_summary",
             urlencoding::encode(sha256)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get MITRE ATT&CK tactics and techniques for a private file
@@ -99,7 +99,7 @@ impl<'a> PrivateFilesClient<'a> {
             "private/file_behaviours/{}",
             urlencoding::encode(sandbox_id)
         );
-        self.client.get(&url).await
+        self.client.get_object(&url).await
     }
 
     /// Get behavior reports from a private file (alternate endpoint)
@@ -180,5 +180,41 @@ impl<'a> PrivateFilesClient<'a> {
             urlencoding::encode(sandbox_id)
         );
         self.client.get_bytes(&url).await
+    }
+
+    /// Get the objects related to a private behavior report.
+    pub async fn get_behavior_relationship<T: serde::de::DeserializeOwned>(
+        &self,
+        sandbox_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<T>> {
+        let base = format!(
+            "private/file_behaviours/{}/{}",
+            urlencoding::encode(sandbox_id),
+            urlencoding::encode(relationship)
+        );
+        self.client
+            .get_related(&Self::build_paginated_url(&base, limit, cursor))
+            .await
+    }
+
+    /// Get only the ids of the objects related to a private behavior report.
+    pub async fn get_behavior_relationship_descriptors(
+        &self,
+        sandbox_id: &str,
+        relationship: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<Collection<crate::objects::ObjectDescriptor>> {
+        let base = format!(
+            "private/file_behaviours/{}/relationships/{}",
+            urlencoding::encode(sandbox_id),
+            urlencoding::encode(relationship)
+        );
+        self.client
+            .get_related(&Self::build_paginated_url(&base, limit, cursor))
+            .await
     }
 }

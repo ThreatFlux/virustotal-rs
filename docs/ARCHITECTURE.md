@@ -55,6 +55,7 @@ flowchart TB
 ### Core request stack
 
 - `src/client.rs` owns the HTTP client, request execution, and shared configuration.
+- `src/sharing.rs` holds the viewer and editor access that graphs, private scans, saved searches, and threat profiles have in common.
 - `src/pagination.rs` shares cursor encoding, cycle detection, and finite page/item budgets between collection iterators.
 - `src/auth.rs` and `src/rate_limit.rs` encapsulate API tier handling and throttling.
 - `src/error/` maps HTTP and validation failures into a typed error surface.

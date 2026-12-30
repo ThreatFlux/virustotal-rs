@@ -165,7 +165,7 @@ where
         }
 
         let url = self.build_url()?;
-        let response: crate::objects::Collection<T> = self.client.get(&url).await?;
+        let response: crate::objects::Collection<T> = self.client.get_related(&url).await?;
         self.process_response(response)
     }
 

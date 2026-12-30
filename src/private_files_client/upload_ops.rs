@@ -4,31 +4,48 @@
 //! including both regular and large file uploads.
 
 use super::{PrivateFilesClient, Result};
+use crate::files::client::{MAX_DIRECT_UPLOAD_SIZE, upload_url_endpoint};
 use crate::private_files::{PrivateFileUploadParams, PrivateFileUploadResponse, UploadUrlResponse};
 
 impl<'a> PrivateFilesClient<'a> {
-    /// Upload a file for private scanning (files up to 32MB)
+    /// Upload a file for private scanning (up to 650MB)
     ///
     /// POST /private/files
     ///
-    /// The file contents should be provided as bytes.
-    /// For files larger than 32MB, use `upload_large_file` instead.
+    /// The file contents should be provided as bytes. Files larger than 32MB are
+    /// sent to a one-time upload URL, as VirusTotal requires.
     pub async fn upload_file(
         &self,
         file_data: &[u8],
         params: Option<PrivateFileUploadParams>,
     ) -> Result<PrivateFileUploadResponse> {
-        let mut form = reqwest::multipart::Form::new().part(
+        if file_data.len() > MAX_DIRECT_UPLOAD_SIZE {
+            let password = params
+                .as_ref()
+                .and_then(|params| params.password.as_deref());
+            let upload_url = self.create_upload_url_with_password(password).await?.data;
+            return self
+                .upload_large_file_with_params(&upload_url, file_data, params)
+                .await;
+        }
+
+        let form = self.build_upload_form(file_data, params)?;
+        self.client.post_multipart("private/files", form).await
+    }
+
+    fn build_upload_form(
+        &self,
+        file_data: &[u8],
+        params: Option<PrivateFileUploadParams>,
+    ) -> Result<reqwest::multipart::Form> {
+        let form = reqwest::multipart::Form::new().part(
             "file",
             reqwest::multipart::Part::bytes(file_data.to_vec()).file_name("file"),
         );
-
-        // Add optional parameters
-        if let Some(p) = params {
-            form = self.add_upload_params_to_form(form, p)?;
+        match params {
+            Some(params) => self.add_upload_params_to_form(form, params),
+            None => Ok(form),
         }
-
-        self.client.post_multipart("private/files", form).await
     }
 
     /// Helper method to add upload parameters to multipart form
@@ -114,27 +131,47 @@ impl<'a> PrivateFilesClient<'a> {
     ///
     /// GET /private/files/upload_url
     ///
-    /// Returns a URL that can be used to upload large files directly.
+    /// Each URL accepts one upload. Pass it to `upload_large_file`.
     pub async fn create_upload_url(&self) -> Result<UploadUrlResponse> {
-        self.client.get("private/files/upload_url").await
+        self.create_upload_url_with_password(None).await
+    }
+
+    /// Create an upload URL for a large password-protected archive or document
+    ///
+    /// GET /private/files/upload_url?password={password}
+    pub async fn create_upload_url_with_password(
+        &self,
+        password: Option<&str>,
+    ) -> Result<UploadUrlResponse> {
+        self.client
+            .get_upload_url(&upload_url_endpoint("private/files", password))
+            .await
     }
 
     /// Upload a large file using the upload URL
     ///
-    /// This method handles the upload to the URL obtained from `create_upload_url`.
-    /// The actual upload is done via PUT request to the provided URL.
+    /// POSTs the file to a URL obtained from `create_upload_url`.
     pub async fn upload_large_file(
         &self,
-        _upload_url: &str,
-        _file_data: &[u8],
+        upload_url: &str,
+        file_data: &[u8],
     ) -> Result<PrivateFileUploadResponse> {
-        // Note: This would need special handling to upload directly to the
-        // provided URL and then confirm the upload
-        // This is a placeholder showing the expected interface
+        self.upload_large_file_with_params(upload_url, file_data, None)
+            .await
+    }
 
-        // 1. PUT file_data to upload_url
-        // 2. Confirm upload by calling the confirmation endpoint
-
-        unimplemented!("Large file upload requires special HTTP client handling")
+    /// Upload a large file using the upload URL, with the options of `upload_file`
+    ///
+    /// For a password-protected file, also pass the password to
+    /// `create_upload_url_with_password`: that is where VirusTotal documents it for
+    /// large files.
+    pub async fn upload_large_file_with_params(
+        &self,
+        upload_url: &str,
+        file_data: &[u8],
+        params: Option<PrivateFileUploadParams>,
+    ) -> Result<PrivateFileUploadResponse> {
+        let form = self.build_upload_form(file_data, params)?;
+        self.client.post_large_multipart(upload_url, form).await
     }
 }

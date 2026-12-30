@@ -1,4 +1,5 @@
-//! Licensed Google Threat Intelligence collection and hourly indicator feeds.
+//! Licensed Google Threat Intelligence data: collections, threat profiles, reports,
+//! vulnerabilities, indicator summaries, and hourly indicator feeds.
 //!
 //! Use a service account with the appropriate entitlements. Cursors are opaque.
 //! See <https://gtidocs.virustotal.com/docs/tip-integration-guide>.
@@ -12,7 +13,13 @@ use std::collections::BTreeMap;
 use url::form_urlencoded::Serializer;
 
 mod delta;
+mod summary;
+mod threat_profiles;
+mod threats;
 pub use delta::DeltaReader;
+pub use summary::{IocRef, IocSummary, MAX_SUMMARY_IOCS};
+pub use threat_profiles::*;
+pub use threats::*;
 #[cfg(test)]
 mod tests;
 
@@ -141,17 +148,31 @@ fn query(path: &str, params: &[(&str, Option<&str>)]) -> String {
     format!("{path}?{}", query.finish())
 }
 
-impl GtiClient {
-    async fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        let mut response = self.0.gti_page(path).await?;
-        let mut data = Vec::new();
-        while let Some(chunk) = response.chunk().await? {
-            if data.len() + chunk.len() > 64 * 1024 * 1024 {
-                return Err(Error::bad_request("GTI page exceeds 64 MiB"));
-            }
-            data.extend_from_slice(&chunk);
+/// Reply that points to a file on another host.
+#[derive(Deserialize)]
+struct SignedUrl {
+    data: String,
+}
+
+async fn read_body(mut response: reqwest::Response, max_mib: usize) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if data.len() + chunk.len() > max_mib * 1024 * 1024 {
+            let message = format!("GTI page exceeds {max_mib} MiB");
+            return Err(Error::bad_request(message));
         }
-        Ok(serde_json::from_slice(&data)?)
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
+impl GtiClient {
+    async fn bytes(&self, path: &str) -> Result<Vec<u8>> {
+        read_body(self.0.gti_page(path).await?, 64).await
+    }
+
+    async fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        Ok(serde_json::from_slice(&self.bytes(path).await?)?)
     }
 
     /// Discover curated collections. Scope the expression to collection types.
