@@ -10,6 +10,7 @@ use reqwest::header::{ACCEPT, HeaderValue, LOCATION, USER_AGENT};
 use reqwest::redirect::Policy;
 use reqwest::{Client as ReqwestClient, Method, RequestBuilder, Response};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 use url::Url;
 
 const MAX_REDIRECTS: usize = 10;
@@ -49,7 +50,6 @@ impl Client {
         cached(&self.transports.keyless, || {
             let builder = ReqwestClient::builder()
                 .referer(false)
-                .timeout(self.timeout)
                 .redirect(Policy::limited(MAX_REDIRECTS));
             match self.headers.get(USER_AGENT) {
                 Some(agent) => builder.user_agent(agent.clone()),
@@ -66,19 +66,29 @@ impl Client {
         let request = request?;
         let read = request.method() == Method::GET;
         let accept = request.headers().get(ACCEPT).cloned();
+        let started = Instant::now();
         let response = client.execute(request).await?;
         if !self.follow_redirects {
             return Ok(response);
         }
         match redirect_target(&response) {
             None => Ok(response),
-            Some(url) if read => self.get_without_key(url, accept).await,
+            Some(url) if read => {
+                // Both requests share the caller's timeout.
+                let left = self.timeout.saturating_sub(started.elapsed());
+                self.get_without_key(url, accept, left).await
+            }
             Some(_) => Err(Error::bad_request("Request redirected to another host")),
         }
     }
 
-    async fn get_without_key(&self, url: Url, accept: Option<HeaderValue>) -> Result<Response> {
-        let mut request = self.keyless_client()?.get(url);
+    async fn get_without_key(
+        &self,
+        url: Url,
+        accept: Option<HeaderValue>,
+        timeout: Duration,
+    ) -> Result<Response> {
+        let mut request = self.keyless_client()?.get(url).timeout(timeout);
         if let Some(accept) = accept {
             request = request.header(ACCEPT, accept);
         }

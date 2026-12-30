@@ -2,6 +2,7 @@
 
 use super::client;
 use serde_json::json;
+use std::time::Duration;
 use virustotal_rs::collections::ExportFormat;
 use virustotal_rs::{ApiTier, Client, EnhancedClientBuilder};
 use wiremock::matchers::any;
@@ -168,6 +169,19 @@ async fn the_key_does_not_come_back_after_a_host_change() {
         assert_eq!(requests.len(), 1);
         assert!(!sent_key(&requests[0]));
     }
+}
+
+#[tokio::test]
+async fn a_redirect_shares_the_timeout_of_the_call() {
+    let (server, storage) = (MockServer::start().await, MockServer::start().await);
+    let delay = Duration::from_millis(600);
+    answer(&server, moved(302, &storage.uri()).set_delay(delay)).await;
+    answer(&storage, ResponseTemplate::new(200).set_delay(delay)).await;
+    let client = client(&server);
+    let patient = client.clone().with_timeout(Duration::from_secs(20));
+    assert!(patient.unwrap().zip_files().download("1").await.is_ok());
+    let hurried = client.with_timeout(Duration::from_millis(1000));
+    assert!(hurried.unwrap().zip_files().download("1").await.is_err());
 }
 
 #[tokio::test]
