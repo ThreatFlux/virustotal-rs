@@ -3,7 +3,7 @@
 use super::client;
 use serde_json::json;
 use virustotal_rs::collections::ExportFormat;
-use virustotal_rs::{ApiTier, EnhancedClientBuilder};
+use virustotal_rs::{ApiTier, Client, EnhancedClientBuilder};
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
@@ -34,24 +34,11 @@ async fn received(server: &MockServer) -> Vec<Request> {
     server.received_requests().await.unwrap()
 }
 
-#[tokio::test]
-async fn downloads_leave_the_key_behind_when_the_host_changes() {
-    let body = ResponseTemplate::new(200).set_body_string("content");
-    let (server, storage) = redirecting(302, body).await;
-    let client = client(&server);
-    let (feeds, private) = (client.feeds(), client.private_files());
-    let (sandbox, collections) = (client.file_behaviours(), client.collections());
+type Download = virustotal_rs::Result<Vec<u8>>;
 
-    let downloads = [
-        client.zip_files().download("1").await,
-        private.download("1").await,
-        private.download_zip("1").await,
-        private.get_behavior_evtx("1").await,
-        private.get_behavior_pcap("1").await,
-        private.get_behavior_memdump("1").await,
-        sandbox.get_evtx("1").await,
-        sandbox.get_pcap("1").await,
-        sandbox.get_memdump("1").await,
+async fn feed_downloads(client: &Client) -> Vec<Download> {
+    let feeds = client.feeds();
+    vec![
         feeds.get_file_feed_batch("1").await,
         feeds.get_hourly_file_feed_batch("1").await,
         feeds.download_feed_file("1").await,
@@ -67,6 +54,22 @@ async fn downloads_leave_the_key_behind_when_the_host_changes() {
         feeds.get_hourly_ip_feed_batch("1").await,
         feeds.get_url_feed_batch("1").await,
         feeds.get_hourly_url_feed_batch("1").await,
+    ]
+}
+
+async fn other_downloads(client: &Client) -> Vec<Download> {
+    let (private, sandbox) = (client.private_files(), client.file_behaviours());
+    let collections = client.collections();
+    vec![
+        client.zip_files().download("1").await,
+        private.download("1").await,
+        private.download_zip("1").await,
+        private.get_behavior_evtx("1").await,
+        private.get_behavior_pcap("1").await,
+        private.get_behavior_memdump("1").await,
+        sandbox.get_evtx("1").await,
+        sandbox.get_pcap("1").await,
+        sandbox.get_memdump("1").await,
         collections.export("1", ExportFormat::Json).await,
         collections
             .export_relationship("1", "files", ExportFormat::Json)
@@ -74,7 +77,18 @@ async fn downloads_leave_the_key_behind_when_the_host_changes() {
         collections
             .export_aggregations("1", ExportFormat::Json)
             .await,
-    ];
+    ]
+}
+
+#[tokio::test]
+async fn downloads_leave_the_key_behind_when_the_host_changes() {
+    let body = ResponseTemplate::new(200).set_body_string("content");
+    let (server, storage) = redirecting(302, body).await;
+    let client = client(&server);
+    let (private, sandbox) = (client.private_files(), client.file_behaviours());
+
+    let mut downloads = feed_downloads(&client).await;
+    downloads.extend(other_downloads(&client).await);
     let reports = [
         private.get_behavior_html_report("1").await,
         sandbox.get_html_report("1").await,
