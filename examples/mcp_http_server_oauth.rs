@@ -43,16 +43,23 @@
 //! | `HTTP_ADDR` | Server bind address | `127.0.0.1:3000` |
 //! | `OAUTH_CLIENT_ID` | OAuth client ID | `virustotal-mcp-client` |
 //! | `OAUTH_CLIENT_SECRET` | OAuth client secret | None (public client) |
-//! | `OAUTH_AUTH_SERVER_URL` | Authorization server URL | `http://localhost:8080` |
-//! | `OAUTH_REDIRECT_URI` | OAuth redirect URI, a full `http` or `https` URL | `http://<HTTP_ADDR>/oauth/callback` |
+//! | `OAUTH_AUTH_SERVER_URL` | Authorization server URL, see below | `http://localhost:8080` |
+//! | `OAUTH_REDIRECT_URI` | OAuth redirect URI, see below | `http://<HTTP_ADDR>/oauth/callback` |
 //! | `OAUTH_SCOPES` | Comma-separated scopes | `mcp,profile` |
+//!
+//! Both URLs need `https`, except on `localhost` or a loopback address, where `http` works
+//! too. So set `OAUTH_REDIRECT_URI` if `HTTP_ADDR` isn't a loopback address. The redirect URI
+//! also needs a path of its own: not `/`, `/health` or `/oauth/authorize`.
 
 #[cfg(feature = "mcp-oauth")]
 use std::{env, net::SocketAddr};
 #[cfg(feature = "mcp-oauth")]
 use virustotal_rs::{
     ApiTier,
-    mcp::{oauth::OAuthConfig, transport::ServerConfig},
+    mcp::{
+        oauth::{OAuthConfig, OAuthState},
+        transport::ServerConfig,
+    },
 };
 
 #[tokio::main]
@@ -94,6 +101,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| format!("http://{http_addr}/oauth/callback"));
     let routes = routes_text(&redirect_uri)?;
     let oauth_config = load_oauth_config(redirect_uri)?;
+    // The server builds the same state, so settings that it refuses print no instructions.
+    OAuthState::new(oauth_config.clone())
+        .map_err(|error| format!("OAUTH_AUTH_SERVER_URL: {error}"))?;
     let debug = env::var("DEBUG").is_ok();
 
     print_config(http_addr, &oauth_config);
@@ -156,14 +166,9 @@ fn print_config(http_addr: SocketAddr, oauth_config: &OAuthConfig) {
 /// List the routes that the server registers and the sign-in steps for one redirect URI.
 #[cfg(feature = "mcp-oauth")]
 fn routes_text(redirect_uri: &str) -> Result<String, Box<dyn std::error::Error>> {
-    // Without a scheme, `localhost:3000/callback` still parses, with `localhost` as the scheme.
-    let redirect = url::Url::parse(redirect_uri)
-        .ok()
-        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
-        .ok_or(
-            "OAUTH_REDIRECT_URI must be a full http or https URL, \
-             such as http://127.0.0.1:3000/oauth/callback",
-        )?;
+    // The server applies the same check when it starts.
+    let redirect = OAuthConfig::http_callback(redirect_uri)
+        .map_err(|error| format!("OAUTH_REDIRECT_URI: {error}"))?;
     // The server answers the callback on the redirect URI's path.
     let callback_path = redirect.path();
     // The sign-in cookie is only sent back to the host that set it, so start there.
@@ -188,7 +193,6 @@ fn routes_text(redirect_uri: &str) -> Result<String, Box<dyn std::error::Error>>
 #[cfg(all(test, feature = "mcp-oauth"))]
 mod tests {
     use super::*;
-    use virustotal_rs::mcp::oauth::OAuthState;
 
     /// The text must list the callback path that the server really registers.
     fn lists_registered_callback(redirect_uri: &str) -> bool {
@@ -229,7 +233,37 @@ mod tests {
             "",
         ] {
             let error = routes_text(uri).unwrap_err().to_string();
-            assert!(error.starts_with("OAUTH_REDIRECT_URI must be"), "{uri}");
+            assert!(error.starts_with("OAUTH_REDIRECT_URI: "), "{uri}");
+            assert!(error.contains("full http or https URL"), "{uri}");
+        }
+    }
+
+    #[test]
+    fn allows_plain_http_only_on_this_machine() {
+        for uri in [
+            "https://mcp.example.com/callback",
+            "http://localhost:3000/callback",
+            "http://127.0.0.1:3000/callback",
+            "http://[::1]:3000/callback",
+        ] {
+            assert!(lists_registered_callback(uri), "{uri}");
+        }
+        for uri in [
+            "http://mcp.example.com/callback",
+            "http://192.168.1.2:3000/callback",
+            "http://0.0.0.0:3000/oauth/callback",
+        ] {
+            let error = routes_text(uri).unwrap_err().to_string();
+            assert!(error.starts_with("OAUTH_REDIRECT_URI: "), "{uri}");
+            assert!(error.contains("requires HTTPS"), "{uri}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_callback_on_a_path_that_the_server_uses() {
+        for path in ["", "/", "/health", "/oauth/authorize"] {
+            let error = routes_text(&format!("https://mcp.example.com{path}")).unwrap_err();
+            assert!(error.to_string().contains("path of its own"), "{path}");
         }
     }
 }

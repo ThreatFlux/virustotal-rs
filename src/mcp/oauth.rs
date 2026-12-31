@@ -81,6 +81,32 @@ impl OAuthConfig {
         Ok(())
     }
 
+    /// Parse a redirect URI if the HTTP server accepts it as its callback.
+    ///
+    /// Used by the server and by the example that prints its routes. Not a stable API.
+    #[doc(hidden)]
+    pub fn http_callback(redirect_uri: &str) -> AnyhowResult<url::Url> {
+        // Without a scheme, `localhost:3000/callback` still parses, as scheme `localhost`.
+        let callback = url::Url::parse(redirect_uri)
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+            .ok_or_else(|| {
+                anyhow!(
+                    "OAuth redirect URI must be a full http or https URL, \
+                     such as http://127.0.0.1:3000/oauth/callback"
+                )
+            })?;
+        if callback.fragment().is_some()
+            || matches!(callback.path(), "/" | "/health" | "/oauth/authorize")
+        {
+            return Err(anyhow!(
+                "OAuth redirect URI must have a path of its own and no fragment"
+            ));
+        }
+        Self::require_secure_transport(redirect_uri)?;
+        Ok(callback)
+    }
+
     /// Create a new OAuth configuration
     pub fn new(client_id: impl Into<String>, auth_server_url: impl Into<String>) -> Self {
         Self {

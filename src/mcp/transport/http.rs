@@ -97,7 +97,8 @@ async fn configure_and_serve(
     #[cfg(feature = "mcp-oauth")]
     if let Some(config) = _oauth_config {
         tracing::info!("Enabling OAuth 2.1 authentication for HTTP server");
-        validate_oauth_http_callback(&config)?;
+        // Only the server needs this. A standalone OAuth client may use other redirect URIs.
+        OAuthConfig::http_callback(&config.redirect_uri)?;
         let oauth_state = OAuthState::new(config)?;
         let app = oauth_router(server, oauth_state, origins);
         return serve_router(app, addr).await;
@@ -113,20 +114,6 @@ async fn configure_and_serve(
 
     let app = plain_router(server, origins);
     serve_router(app, addr).await
-}
-
-/// Apply HTTP-router callback restrictions without limiting standalone OAuth library clients.
-#[cfg(all(feature = "axum", feature = "mcp-oauth"))]
-fn validate_oauth_http_callback(config: &OAuthConfig) -> McpResult<()> {
-    let callback = url::Url::parse(&config.redirect_uri)?;
-    if !matches!(callback.scheme(), "http" | "https")
-        || callback.fragment().is_some()
-        || matches!(callback.path(), "/" | "/health" | "/oauth/authorize")
-    {
-        anyhow::bail!("HTTP OAuth redirect URI must identify a dedicated HTTP callback path");
-    }
-    OAuthConfig::require_secure_transport(&config.redirect_uri)?;
-    Ok(())
 }
 
 #[cfg(feature = "axum")]
@@ -820,8 +807,7 @@ mod oauth_http_tests {
             "http://127.0.0.2:8080/callback",
             "http://[::1]:8080/callback",
         ] {
-            let config = OAuthConfig::default().with_redirect_uri(uri);
-            assert!(validate_oauth_http_callback(&config).is_ok(), "{uri}");
+            assert!(OAuthConfig::http_callback(uri).is_ok(), "{uri}");
         }
         for uri in [
             "http://app.example.com/callback",
@@ -829,8 +815,26 @@ mod oauth_http_tests {
             "http://192.168.1.2/callback",
             "http://[2001:db8::1]/callback",
         ] {
-            let config = OAuthConfig::default().with_redirect_uri(uri);
-            assert!(validate_oauth_http_callback(&config).is_err(), "{uri}");
+            let error = OAuthConfig::http_callback(uri).unwrap_err().to_string();
+            assert!(error.contains("requires HTTPS"), "{uri}: {error}");
+        }
+        for uri in [
+            "localhost:8080/callback",
+            "/callback",
+            "ftp://localhost/callback",
+            "",
+        ] {
+            let error = OAuthConfig::http_callback(uri).unwrap_err().to_string();
+            assert!(error.contains("full http or https URL"), "{uri}: {error}");
+        }
+        for uri in [
+            "https://app.example.com",
+            "https://app.example.com/health",
+            "https://app.example.com/oauth/authorize",
+            "https://app.example.com/callback#part",
+        ] {
+            let error = OAuthConfig::http_callback(uri).unwrap_err().to_string();
+            assert!(error.contains("path of its own"), "{uri}: {error}");
         }
     }
 
