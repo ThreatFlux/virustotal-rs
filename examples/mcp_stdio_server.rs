@@ -28,8 +28,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(feature = "mcp")]
     {
-        // Initialize logging
+        // Log to stderr: stdout carries the JSON-RPC messages.
         tracing_subscriber::fmt()
+            .with_writer(std::io::stderr)
             .with_env_filter(
                 tracing_subscriber::EnvFilter::from_default_env()
                     .add_directive("virustotal_rs=info".parse().unwrap())
