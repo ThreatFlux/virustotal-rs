@@ -169,7 +169,11 @@ bearer token for MCP requests.
 
 - The provider and callback URLs need HTTPS, except on loopback hosts.
 - A started sign-in is valid for ten minutes and for one callback.
-- Each client address may start 30 sign-ins at once and 30 per minute after that.
-  Forwarding headers are ignored, so all clients behind a reverse proxy share one
-  budget.
+- Each client may start 30 sign-ins at once. That budget refills at 30 per minute. The
+  client is known by its network address: an IPv4 address counts by itself, also when it
+  arrives as IPv4-mapped IPv6, and all IPv6 addresses in one /64 count together. So
+  `2001:db8:1:2::1` and `2001:db8:1:2::ffff` share a budget, `2001:db8:1:3::1` has its
+  own, and `::ffff:192.0.2.1` is the same client as `192.0.2.1`.
+- Forwarding headers are ignored, so all clients behind a reverse proxy share the
+  proxy's budget.
 - A token without `expires_in` is accepted for one hour.
