@@ -63,7 +63,12 @@ The base URL is joined with relative endpoint paths. A custom URL should therefo
 - include the required API version path; and
 - end with `/` so URL joining preserves the final path segment.
 
-The SDK sends `x-apikey` to the configured base URL. An upload, or the lookup of its one-time URL, may also go to VirusTotal itself, but only when the upload URL or a redirect points there. When another call is redirected to a different host, such as a download from a storage host, the SDK reads that address without the key and without your custom headers, apart from the user agent. A host that only moves from HTTP to HTTPS counts as the same one, and another port counts as a different one. A write that is redirected to a different host is refused. Never use an untrusted proxy or an accidental non-production host with a real key.
+The SDK sends `x-apikey` to the configured service. Never use an untrusted proxy or an accidental non-production host with a real key.
+
+- **API requests.** When an authenticated read redirects to a different origin, the SDK drops the API key and custom headers except the user agent. It refuses a write redirected to a different origin. An HTTP upgrade on the same host keeps the key only when both ports are the defaults (HTTP 80 to HTTPS 443). A change to another port counts as a different origin.
+- **Uploads.** Uploads and one-time URL lookups can also send the key to VirusTotal over HTTPS as described above.
+- **Signed file downloads.** `files().download()` uses the API key to look up a signed URL. The separate request to that URL omits the key, but custom headers can reach the download host and subsequent redirect destinations. Keep secrets out of custom headers.
+- **Google Threat Intelligence.** The GTI client disables automatic redirects. For example, `threat_profiles().download()` returns an error if the server redirects it.
 
 ## Rate limits and quotas
 
