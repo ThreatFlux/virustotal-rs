@@ -1,4 +1,4 @@
-//! The API key stays on the host it was meant for when a call is redirected.
+//! The API key stays on the host it was meant for, at first and when a call is redirected.
 
 use super::client;
 use serde_json::json;
@@ -304,4 +304,80 @@ async fn a_redirect_loop_ends() {
     assert_eq!(received(&server).await.len(), 11);
     assert!(client.delete("x").await.is_err());
     assert_eq!(received(&server).await.len(), 22);
+}
+
+/// Make every kind of call that carries the key, and tell which ones worked.
+async fn keyed_calls(client: &Client, endpoint: &str) -> Vec<virustotal_rs::Result<()>> {
+    type Reply = virustotal_rs::Result<serde_json::Value>;
+    let body = json!({"data": {"password": "private-marker"}});
+    let read: Reply = client.get(endpoint).await;
+    let posted: Reply = client.post(endpoint, &body).await;
+    let put: Reply = client.put(endpoint, &body).await;
+    let patched: Reply = client.patch(endpoint, &body).await;
+    let form: Reply = client.post_form(endpoint, &[("url", "u")].into()).await;
+    let mut calls: Vec<_> = [read, posted, put, patched, form]
+        .into_iter()
+        .map(|reply| reply.map(drop))
+        .collect();
+    calls.push(client.get_raw(endpoint).await.map(drop));
+    calls.push(client.get_bytes(endpoint).await.map(drop));
+    calls.push(client.delete(endpoint).await);
+    calls.push(client.delete_with_header(endpoint, "x-extra", "1").await);
+    calls.push(client.delete_with_body(endpoint, &body).await);
+    calls
+}
+
+#[tokio::test]
+async fn a_first_request_to_another_host_is_refused_and_not_sent() {
+    let (server, other) = (MockServer::start().await, MockServer::start().await);
+    for host in [&server, &other] {
+        answer(host, ResponseTemplate::new(200).set_body_json(json!({}))).await;
+    }
+    let client = client(&server);
+    let whole = format!("{}/x?password=private-marker", other.uri());
+    let without_scheme = whole.trim_start_matches("http:").to_string();
+    for endpoint in [whole, without_scheme] {
+        for (call, reply) in keyed_calls(&client, &endpoint).await.iter().enumerate() {
+            let error = reply.as_ref().unwrap_err().to_string();
+            assert!(error.contains("not on the configured service"), "{call}");
+            assert!(!error.contains("private-marker"), "{call}");
+        }
+    }
+    assert!(received(&server).await.is_empty());
+    assert!(received(&other).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_address_uses_no_request_quota() {
+    let server = MockServer::start().await;
+    answer(&server, ResponseTemplate::new(200).set_body_json(json!({}))).await;
+    // The public tier allows four requests a minute, and waits before a fifth.
+    let client = Client::new("offline-fixture".into(), ApiTier::Public).unwrap();
+    let client = client.with_base_url(&server.uri()).unwrap();
+    let calls = async {
+        keyed_calls(&client, "http://other.test/x").await;
+        client.get_raw("x").await.unwrap();
+    };
+    let deadline = Duration::from_secs(10);
+    tokio::time::timeout(deadline, calls).await.unwrap();
+    assert_eq!(received(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_first_request_to_the_configured_service_carries_the_key() {
+    let server = MockServer::start().await;
+    answer(&server, ResponseTemplate::new(200).set_body_json(json!({}))).await;
+    // The configured service is a custom origin here, with a port of its own.
+    let client = client(&server);
+    let whole = format!("{}/api/v3/x", server.uri());
+    let mut count = 0;
+    for endpoint in ["x", "/api/v3/x", &whole] {
+        let calls = keyed_calls(&client, endpoint).await;
+        assert!(calls.iter().all(Result::is_ok), "{endpoint}");
+        count += calls.len();
+    }
+    let requests = received(&server).await;
+    assert_eq!(requests.len(), count);
+    assert!(requests.iter().all(sent_key));
+    assert!(requests.iter().all(|r| r.url.path() == "/api/v3/x"));
 }

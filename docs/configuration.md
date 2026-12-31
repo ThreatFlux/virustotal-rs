@@ -65,7 +65,8 @@ The base URL is joined with relative endpoint paths. A custom URL should therefo
 
 The SDK sends `x-apikey` to the configured service. Never use an untrusted proxy or an accidental non-production host with a real key.
 
-- **API requests.** When an authenticated read redirects to a different origin, the SDK drops the API key and custom headers except the user agent. It refuses a write redirected to a different origin. An HTTP upgrade on the same host keeps the key only when both ports are the defaults (HTTP 80 to HTTPS 443). A change to another port counts as a different origin.
+- **Endpoints.** Calls such as `Client::get()` accept a path or a whole URL. A URL outside the configured service is refused before anything is sent. Moving up from HTTP to HTTPS on the same host is allowed when both ports are the defaults. To read another address without the key, use `http_client()`.
+- **Redirected API requests.** When an authenticated read redirects to a different origin, the SDK drops the API key and custom headers except the user agent. It refuses a write redirected to a different origin. An HTTP upgrade on the same host keeps the key only when both ports are the defaults (HTTP 80 to HTTPS 443). A change to another port counts as a different origin.
 - **Uploads.** Uploads and one-time URL lookups can also send the key to VirusTotal over HTTPS as described above.
 - **Signed file downloads.** `files().download()` uses the API key to look up a signed URL. The separate request to that URL never carries the key. Custom headers, apart from the user agent, go along only while the URL is on the configured service. Requests that you send through `http_client()` yourself always carry them.
 - **Google Threat Intelligence.** The GTI client disables automatic redirects. For example, `threat_profiles().download()` returns an error if the server redirects it.

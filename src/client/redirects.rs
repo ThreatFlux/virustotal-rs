@@ -1,4 +1,4 @@
-//! Redirects of requests that carry the API key.
+//! Where requests that carry the API key may go, at first and after a redirect.
 //!
 //! VirusTotal answers some downloads with a redirect to a signed address on a storage
 //! host. `reqwest` drops `Authorization` when the host changes, but it doesn't know that
@@ -29,8 +29,26 @@ pub(super) struct Transports {
 }
 
 impl Client {
+    /// Start a request that carries the API key. An endpoint can be a whole address, so
+    /// one outside the configured service is refused before the key is attached.
+    pub(super) fn keyed_request(&self, method: Method, endpoint: &str) -> Result<RequestBuilder> {
+        let url = self
+            .base_url
+            .join(endpoint)
+            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {e}")))?;
+        if !keeps_key(&url, &self.base_url) {
+            return Err(Error::bad_request(
+                "Endpoint is not on the configured service",
+            ));
+        }
+        Ok(self
+            .keyed_client(&method)?
+            .request(method, url)
+            .header("x-apikey", self.api_key_header.clone()))
+    }
+
     /// The client for requests that carry the API key.
-    pub(super) fn keyed_client(&self, method: &Method) -> Result<ReqwestClient> {
+    fn keyed_client(&self, method: &Method) -> Result<ReqwestClient> {
         if !self.follow_redirects {
             return Ok(self.http_client.clone());
         }
@@ -125,7 +143,7 @@ pub(super) fn cached(
     Ok(cell.get_or_init(|| client).clone())
 }
 
-/// Whether a redirect stays on the host that the key was meant for. Another port is
+/// Whether an address stays on the host that the key was meant for. Another port is
 /// another service, except when a host moves from plain HTTP to HTTPS.
 fn keeps_key(next: &Url, from: &Url) -> bool {
     let upgrade = from.scheme() == "http"

@@ -211,19 +211,11 @@ impl Client {
     where
         T: DeserializeOwned,
     {
-        self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
         let request = self
-            .keyed_client(&Method::POST)?
-            .request(Method::POST, url)
-            .header("x-apikey", self.api_key_header.clone())
+            .keyed_request(Method::POST, endpoint)?
             .header("Accept", "application/json")
             .form(form);
+        self.rate_limiter.check_rate_limit().await?;
 
         let response = self.send_keyed(request).await?;
         self.parse_response(response).await
@@ -375,19 +367,11 @@ impl Client {
                 "Request headers cannot override credentials, host, or content length",
             ));
         }
-        self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
         let request = self
-            .keyed_client(&Method::DELETE)?
-            .request(Method::DELETE, url)
-            .header("x-apikey", self.api_key_header.clone())
+            .keyed_request(Method::DELETE, endpoint)?
             .header("Accept", "application/json")
             .header(header_name, header_value);
+        self.rate_limiter.check_rate_limit().await?;
 
         self.send_keyed(request).await
     }
@@ -560,19 +544,17 @@ impl Client {
     where
         B: Serialize,
     {
-        self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
-        let mut request = self.build_request(method, url)?;
+        let mut request = self
+            .keyed_request(method, endpoint)?
+            // The GTI client has no default deadline because it streams packages.
+            .timeout(self.timeout)
+            .header("Accept", "application/json");
 
         if let Some(body) = body {
             request = request.json(&body);
         }
 
+        self.rate_limiter.check_rate_limit().await?;
         self.send_keyed(request).await
     }
 
@@ -582,29 +564,9 @@ impl Client {
     }
 
     async fn prepare_raw_request(&self, method: Method, endpoint: &str) -> Result<RequestBuilder> {
+        let request = self.keyed_request(method, endpoint)?;
         self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
-        self.build_request_raw(method, url)
-    }
-
-    fn build_request(&self, method: Method, url: Url) -> Result<RequestBuilder> {
-        Ok(self
-            .build_request_raw(method, url)?
-            // The GTI client has no default deadline because it streams packages.
-            .timeout(self.timeout)
-            .header("Accept", "application/json"))
-    }
-
-    fn build_request_raw(&self, method: Method, url: Url) -> Result<RequestBuilder> {
-        Ok(self
-            .keyed_client(&method)?
-            .request(method, url)
-            .header("x-apikey", self.api_key_header.clone()))
+        Ok(request)
     }
 
     pub(crate) async fn parse_response<T>(&self, response: Response) -> Result<T>
