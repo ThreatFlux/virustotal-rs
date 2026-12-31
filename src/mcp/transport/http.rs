@@ -831,7 +831,7 @@ mod oauth_http_tests {
             "https://app.example.com",
             "https://app.example.com/health",
             "https://app.example.com/oauth/authorize",
-            "https://app.example.com/callback#part",
+            "https://app.example.com/oauth/callback#done",
         ] {
             let error = OAuthConfig::http_callback(uri).unwrap_err().to_string();
             assert!(error.contains("path of its own"), "{uri}: {error}");

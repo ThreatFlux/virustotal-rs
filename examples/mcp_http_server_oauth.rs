@@ -48,9 +48,14 @@
 //! | `OAUTH_SCOPES` | Comma-separated scopes | `mcp,profile` |
 //!
 //! Both URLs need `https`, except on `localhost` or a loopback address, where `http` works
-//! too. So set `OAUTH_REDIRECT_URI` if `HTTP_ADDR` isn't a loopback address. The redirect URI
-//! also needs a path of its own, not `/`, `/health` or `/oauth/authorize`, and no part of it
-//! may start with `:` or `*`.
+//! too. So set `OAUTH_REDIRECT_URI` if `HTTP_ADDR` isn't a loopback address.
+//!
+//! The redirect URI, for example `https://app.example.com/oauth/callback`:
+//!
+//! - is a full URL with its scheme and host;
+//! - has a path of its own, not `/`, `/health` or `/oauth/authorize`;
+//! - has no part of the path that starts with `:` or `*`; and
+//! - has no fragment, so not `https://app.example.com/oauth/callback#done`.
 
 #[cfg(feature = "mcp-oauth")]
 use std::{env, net::SocketAddr};
