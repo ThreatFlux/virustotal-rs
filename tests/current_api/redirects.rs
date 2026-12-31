@@ -137,6 +137,55 @@ async fn every_redirect_status_leaves_the_key_and_custom_headers_behind() {
     }
 }
 
+/// A server that hands out `address` as the signed address of every file.
+async fn file_download(address: &str) -> (MockServer, virustotal_rs::Result<Vec<u8>>) {
+    let server = MockServer::start().await;
+    let address = address.replace("SERVER", &server.uri());
+    Mock::given(wiremock::matchers::path("/moved"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("content"))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let reply = ResponseTemplate::new(200).set_body_json(json!({"data": address}));
+    answer(&server, reply).await;
+    let client = EnhancedClientBuilder::new()
+        .api_key("offline-fixture")
+        .tier(ApiTier::Premium)
+        .base_url(format!("{}/api/v3/", server.uri()))
+        .header("x-gateway", "private-marker")
+        .build()
+        .unwrap();
+    let reply = client.files().download("1").await;
+    (server, reply)
+}
+
+#[tokio::test]
+async fn a_signed_file_address_gets_neither_the_key_nor_custom_headers() {
+    let body = ResponseTemplate::new(200).set_body_string("content");
+    let (storage, end) = redirecting(302, body).await;
+    let (server, reply) = file_download(&format!("{}/f?signature=s", storage.uri())).await;
+    assert_eq!(reply.unwrap(), b"content");
+    assert!(received(&server).await[0].headers.contains_key("x-gateway"));
+    for host in [&storage, &end] {
+        let requests = received(host).await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url.query(), Some("signature=s"));
+        assert!(!sent_key(&requests[0]));
+        assert!(!requests[0].headers.contains_key("x-gateway"));
+    }
+}
+
+#[tokio::test]
+async fn a_file_address_on_the_configured_service_keeps_custom_headers() {
+    let (server, reply) = file_download("SERVER/moved").await;
+    assert_eq!(reply.unwrap(), b"content");
+    let requests = received(&server).await;
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].headers.contains_key("x-gateway"));
+    assert!(!sent_key(&requests[1]));
+    assert!(file_download("not an address").await.1.is_err());
+}
+
 #[tokio::test]
 async fn a_redirect_on_the_same_host_keeps_the_key() {
     for status in STATUSES {

@@ -76,6 +76,20 @@ impl Client {
         }
     }
 
+    /// Read an address that the API handed out, such as a signed download URL. The API key
+    /// is never sent, and custom headers go only to the configured service.
+    pub(crate) async fn read_address(&self, address: &str) -> Result<Response> {
+        let url = Url::parse(address)
+            .map_err(|_| Error::bad_request("The service sent an invalid address"))?;
+        let client = if keeps_key(&url, &self.base_url) {
+            self.keyed_client(&Method::GET)?
+        } else {
+            self.keyless_client()?
+        };
+        let request = client.get(url).timeout(self.timeout).build()?;
+        self.read(client, request).await
+    }
+
     /// Follow the redirects of a read, and leave the key behind for good once the host
     /// changes. The redirect limit and the timeout cover all hosts together.
     async fn read(&self, mut client: ReqwestClient, mut request: Request) -> Result<Response> {

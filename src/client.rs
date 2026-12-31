@@ -123,7 +123,7 @@ impl Client {
     }
 
     /// The HTTP client for addresses outside the API, such as a signed download URL.
-    /// Its requests don't carry the API key.
+    /// Its requests don't carry the API key, but they do carry your custom headers.
     pub fn http_client(&self) -> &ReqwestClient {
         &self.http_client
     }
