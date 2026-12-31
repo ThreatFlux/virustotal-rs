@@ -168,12 +168,12 @@ fn print_endpoints_info() {
     println!();
 }
 
-/// Print default credentials
+/// Print where the login comes from
 #[cfg(feature = "mcp-jwt")]
 fn print_credentials_info() {
-    println!("🔑 Default credentials:");
-    println!("   Admin: admin / admin123 (full permissions)");
-    println!("   User:  user / user123   (read-only permissions)");
+    println!("🔑 Login for /auth/token:");
+    println!("   Set MCP_AUTH_USERNAME and MCP_AUTH_PASSWORD. There are no default credentials.");
+    println!("   MCP_AUTH_ROLE is readonly (default) or admin");
     println!();
 }
 
@@ -190,7 +190,7 @@ fn print_token_example(addr: &std::net::SocketAddr) {
     println!("💡 Get a token:");
     println!("   curl -X POST http://{}/auth/token \\", addr);
     println!("        -H \"Content-Type: application/json\" \\");
-    println!("        -d '{{\"username\": \"admin\", \"password\": \"admin123\"}}'");
+    println!("        -d '{{\"username\": \"your_name\", \"password\": \"your_password\"}}'");
     println!();
 }
 

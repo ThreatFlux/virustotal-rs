@@ -155,16 +155,11 @@ fn print_config(http_addr: SocketAddr, oauth_config: &OAuthConfig) {
     println!("  GET  /health              - Health check");
     println!("  GET  /oauth/authorize     - Start OAuth flow");
     println!("  GET  /oauth/callback      - OAuth callback");
-    println!("  POST /oauth/token         - Token exchange/refresh");
-    println!("  GET  /oauth/metadata      - OAuth server metadata");
     println!("  POST /                    - MCP requests (requires auth)");
     println!();
     println!("🔧 Example OAuth flow:");
     println!("  1. GET http://{}/oauth/authorize", http_addr);
     println!("  2. Complete authorization on auth server");
     println!("  3. Use returned access token for MCP requests");
-    println!();
-    println!("💡 For testing with curl:");
-    println!("  curl http://{}/oauth/metadata", http_addr);
     println!();
 }
