@@ -144,8 +144,12 @@ Needs the `mcp-jwt` feature.
 | `ENABLE_JWT` | Unset | Require a bearer token |
 | `JWT_SECRET` | Required | HMAC signing secret |
 | `JWT_EXPIRY_SECONDS` | `86400` | Lifetime of issued tokens |
-| `MCP_AUTH_USERNAME`, `MCP_AUTH_PASSWORD` | None | Login for `POST /auth/token`. Without both, the server issues no tokens and accepts only those that you sign yourself |
-| `MCP_AUTH_ROLE` | `readonly` | Role in issued tokens: `readonly` or `admin` |
+| `MCP_AUTH_USERNAME`, `MCP_AUTH_PASSWORD` | None | Login for `POST /auth/token`, which refuses every request unless both are set |
+| `MCP_AUTH_ROLE` | `readonly` | Role in the tokens that this login gets: `readonly` or `admin` |
+
+`POST /auth/refresh` exchanges a valid token for a new one with the same user and role,
+without the login. So a change to the login or role doesn't affect tokens that are
+already out. To revoke those, change `JWT_SECRET` and restart the server.
 
 ### OAuth
 

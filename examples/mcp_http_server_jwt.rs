@@ -10,9 +10,10 @@
 //! - `HTTP_ADDR`: Server address (default: 127.0.0.1:3000)  
 //! - `JWT_SECRET`: Custom JWT secret (optional, auto-generated if not set)
 //! - `JWT_EXPIRY_SECONDS`: Token expiration in seconds (default: 86400/24 hours)
-//! - `MCP_AUTH_USERNAME`, `MCP_AUTH_PASSWORD`: Login for `/auth/token`. Without both,
-//!   the server issues no tokens
-//! - `MCP_AUTH_ROLE`: Role in issued tokens, `readonly` (default) or `admin`
+//! - `MCP_AUTH_USERNAME`, `MCP_AUTH_PASSWORD`: Login for `/auth/token`, which refuses
+//!   every request unless both are set
+//! - `MCP_AUTH_ROLE`: Role in the tokens that this login gets, `readonly` (default) or
+//!   `admin`. `/auth/refresh` needs a valid token instead, and keeps its role
 //! - `DEBUG`: Enable debug logging (optional)
 //!
 //! ### Running:
