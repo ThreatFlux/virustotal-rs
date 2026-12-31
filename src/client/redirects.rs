@@ -24,7 +24,8 @@ pub(super) struct Transports {
     reads: OnceLock<ReqwestClient>,
     /// Writes with the API key, refuses a redirect to another host
     writes: OnceLock<ReqwestClient>,
-    /// Reads on another host, without the API key or any custom header
+    /// Reads on another host, without the API key or custom headers. Only the user agent
+    /// goes along, also one that the caller chose.
     keyless: OnceLock<ReqwestClient>,
 }
 
@@ -73,6 +74,8 @@ impl Client {
         })
     }
 
+    /// The client for another host. It never had the API key or the custom headers, but it
+    /// keeps the user agent, so a name that the caller put there is sent to that host.
     fn keyless_client(&self) -> Result<ReqwestClient> {
         cached(&self.transports.keyless, || {
             let builder = ReqwestClient::builder().redirect(Policy::none());
@@ -95,7 +98,8 @@ impl Client {
     }
 
     /// Read an address that the API handed out, such as a signed download URL. The API key
-    /// is never sent, and custom headers go only to the configured service.
+    /// is never sent. Custom headers go only to the configured service, apart from the user
+    /// agent, which goes along to any host.
     pub(crate) async fn read_address(&self, address: &str) -> Result<Response> {
         let url = Url::parse(address)
             .map_err(|_| Error::bad_request("The service sent an invalid address"))?;
@@ -108,8 +112,9 @@ impl Client {
         self.read(client, request).await
     }
 
-    /// Follow the redirects of a read, and leave the key behind for good once the host
-    /// changes. The redirect limit and the timeout cover all hosts together.
+    /// Follow the redirects of a read. Once the host changes, leave the key and the custom
+    /// headers behind for good, apart from the user agent. The redirect limit and the
+    /// timeout cover all hosts together.
     async fn read(&self, mut client: ReqwestClient, mut request: Request) -> Result<Response> {
         let started = Instant::now();
         for _ in 0..=MAX_REDIRECTS {
