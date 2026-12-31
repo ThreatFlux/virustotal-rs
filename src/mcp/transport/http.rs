@@ -836,6 +836,37 @@ mod oauth_http_tests {
             let error = OAuthConfig::http_callback(uri).unwrap_err().to_string();
             assert!(error.contains("path of its own"), "{uri}: {error}");
         }
+        for path in ["/:cb", "/*cb", "/oauth/:cb", "/oauth/*"] {
+            let uri = format!("https://app.example.com{path}");
+            let error = OAuthConfig::http_callback(&uri).unwrap_err().to_string();
+            assert!(error.contains("starts with : or *"), "{uri}: {error}");
+        }
+    }
+
+    /// The router must be able to register every callback path that the check accepts.
+    #[test]
+    fn accepted_callback_paths_can_be_registered() {
+        for path in [
+            "/callback",
+            "/a:b/c*d",
+            "/{cb}",
+            "/{*cb}",
+            "//",
+            "/a/../b",
+            "/é ü",
+        ] {
+            let uri = format!("https://app.example.com{path}");
+            let callback = OAuthConfig::http_callback(&uri).unwrap();
+            let state = OAuthState::new(OAuthConfig::default().with_redirect_uri(uri)).unwrap();
+            assert_eq!(state.callback_path(), callback.path());
+            let server = VtMcpServer::new(
+                crate::ClientBuilder::new()
+                    .api_key("fixture-api-key")
+                    .build()
+                    .unwrap(),
+            );
+            drop(oauth_router(server, state, AllowedOrigins::default()));
+        }
     }
 
     /// Explicitly reduced or case-mismatched scopes must never authorize a provider token.

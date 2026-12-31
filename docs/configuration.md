@@ -169,7 +169,8 @@ bearer token for MCP requests.
 | `SSL_CERT_FILE` | None; set in the container image | PEM file with more certificate authorities to trust for the provider |
 
 - The provider and callback URLs need HTTPS, except on loopback hosts. The callback also
-  needs a path of its own: not `/`, `/health` or `/oauth/authorize`.
+  needs a path of its own, not `/`, `/health` or `/oauth/authorize`, and no part of it may
+  start with `:` or `*`.
 - A sign-in has to start on the same host as `OAUTH_REDIRECT_URI`, because its cookie is
   only sent back to that host. `localhost` and `127.0.0.1` count as different hosts.
 - A started sign-in is valid for ten minutes and for one callback.

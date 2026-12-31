@@ -103,6 +103,12 @@ impl OAuthConfig {
                 "OAuth redirect URI must have a path of its own and no fragment"
             ));
         }
+        // The router panics on such a segment, because it used to mark a path parameter.
+        if callback.path().contains("/:") || callback.path().contains("/*") {
+            return Err(anyhow!(
+                "OAuth redirect URI must not have a path segment that starts with : or *"
+            ));
+        }
         Self::require_secure_transport(redirect_uri)?;
         Ok(callback)
     }

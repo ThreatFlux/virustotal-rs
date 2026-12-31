@@ -49,7 +49,8 @@
 //!
 //! Both URLs need `https`, except on `localhost` or a loopback address, where `http` works
 //! too. So set `OAUTH_REDIRECT_URI` if `HTTP_ADDR` isn't a loopback address. The redirect URI
-//! also needs a path of its own: not `/`, `/health` or `/oauth/authorize`.
+//! also needs a path of its own, not `/`, `/health` or `/oauth/authorize`, and no part of it
+//! may start with `:` or `*`.
 
 #[cfg(feature = "mcp-oauth")]
 use std::{env, net::SocketAddr};
