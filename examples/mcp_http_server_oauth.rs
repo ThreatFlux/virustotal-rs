@@ -52,10 +52,7 @@ use std::{env, net::SocketAddr};
 #[cfg(feature = "mcp-oauth")]
 use virustotal_rs::{
     ApiTier,
-    mcp::{
-        oauth::{OAuthConfig, OAuthState},
-        transport::ServerConfig,
-    },
+    mcp::{oauth::OAuthConfig, transport::ServerConfig},
 };
 
 #[tokio::main]
@@ -93,10 +90,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         _ => ApiTier::Public,
     };
 
-    let oauth_config = load_oauth_config(http_addr)?;
+    let redirect_uri = env::var("OAUTH_REDIRECT_URI")
+        .unwrap_or_else(|_| format!("http://{http_addr}/oauth/callback"));
+    let routes = routes_text(&redirect_uri)?;
+    let oauth_config = load_oauth_config(redirect_uri)?;
     let debug = env::var("DEBUG").is_ok();
 
-    println!("{}", startup_text(http_addr, &oauth_config)?);
+    print_config(http_addr, &oauth_config);
+    println!("{routes}");
 
     let config = ServerConfig::new()
         .api_key(api_key)
@@ -113,23 +114,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg(feature = "mcp-oauth")]
-fn load_oauth_config(http_addr: SocketAddr) -> Result<OAuthConfig, Box<dyn std::error::Error>> {
+fn load_oauth_config(redirect_uri: String) -> Result<OAuthConfig, Box<dyn std::error::Error>> {
     let client_id =
         env::var("OAUTH_CLIENT_ID").unwrap_or_else(|_| "virustotal-mcp-client".to_string());
     let auth_server_url =
         env::var("OAUTH_AUTH_SERVER_URL").unwrap_or_else(|_| "http://localhost:8080".to_string());
 
-    let mut oauth_config = OAuthConfig::new(client_id, auth_server_url);
+    let mut oauth_config =
+        OAuthConfig::new(client_id, auth_server_url).with_redirect_uri(redirect_uri);
 
     if let Ok(client_secret) = env::var("OAUTH_CLIENT_SECRET") {
         oauth_config = oauth_config.with_client_secret(client_secret);
-    }
-
-    if let Ok(redirect_uri) = env::var("OAUTH_REDIRECT_URI") {
-        oauth_config = oauth_config.with_redirect_uri(redirect_uri);
-    } else {
-        oauth_config =
-            oauth_config.with_redirect_uri(format!("http://{}/oauth/callback", http_addr));
     }
 
     if let Some(scopes) = OAuthConfig::scopes_from_env() {
@@ -139,39 +134,36 @@ fn load_oauth_config(http_addr: SocketAddr) -> Result<OAuthConfig, Box<dyn std::
     Ok(oauth_config)
 }
 
-/// Describe the settings, the routes that the server registers and the sign-in steps.
 #[cfg(feature = "mcp-oauth")]
-fn startup_text(
-    http_addr: SocketAddr,
-    oauth_config: &OAuthConfig,
-) -> Result<String, Box<dyn std::error::Error>> {
-    // The server answers the callback on this path, so ask the same code for it.
-    let state = OAuthState::new(oauth_config.clone())?;
-    let callback_path = state.callback_path();
+fn print_config(http_addr: SocketAddr, oauth_config: &OAuthConfig) {
+    println!("🚀 Starting VirusTotal MCP Server with OAuth 2.1 Authentication");
+    println!("📍 Server Address: {}", http_addr);
+    println!("🔐 OAuth Client ID: {}", oauth_config.client_id);
+    println!("🔗 Auth Server: {}", oauth_config.auth_server_url);
+    println!("↩️  Redirect URI: {}", oauth_config.redirect_uri);
+    println!("🎯 Scopes: {}", oauth_config.scopes.join(", "));
+    println!(
+        "🔒 PKCE: {}",
+        if oauth_config.use_pkce {
+            "Enabled"
+        } else {
+            "Disabled"
+        }
+    );
+    println!();
+}
+
+/// List the routes that the server registers and the sign-in steps for one redirect URI.
+#[cfg(feature = "mcp-oauth")]
+fn routes_text(redirect_uri: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let redirect = url::Url::parse(redirect_uri)?;
+    // The server answers the callback on the redirect URI's path.
+    let callback_path = redirect.path();
     // The sign-in cookie is only sent back to the host that set it, so start there.
-    let sign_in_origin = url::Url::parse(&oauth_config.redirect_uri)?
-        .origin()
-        .ascii_serialization();
-    let client_id = &oauth_config.client_id;
-    let auth_server = &oauth_config.auth_server_url;
-    let redirect_uri = &oauth_config.redirect_uri;
-    let scopes = oauth_config.scopes.join(", ");
-    let pkce = if oauth_config.use_pkce {
-        "Enabled"
-    } else {
-        "Disabled"
-    };
+    let origin = redirect.origin().ascii_serialization();
 
     Ok(format!(
         "\
-🚀 Starting VirusTotal MCP Server with OAuth 2.1 Authentication
-📍 Server Address: {http_addr}
-🔐 OAuth Client ID: {client_id}
-🔗 Auth Server: {auth_server}
-↩️  Redirect URI: {redirect_uri}
-🎯 Scopes: {scopes}
-🔒 PKCE: {pkce}
-
 📋 Available endpoints:
   GET  /health              - Health check
   GET  /oauth/authorize     - Start OAuth flow
@@ -179,7 +171,7 @@ fn startup_text(
   POST /                    - MCP requests (requires auth)
 
 🔧 Example OAuth flow:
-  1. GET {sign_in_origin}/oauth/authorize
+  1. GET {origin}/oauth/authorize
   2. Complete authorization on auth server
   3. Use returned access token for MCP requests
 "
@@ -189,24 +181,30 @@ fn startup_text(
 #[cfg(all(test, feature = "mcp-oauth"))]
 mod tests {
     use super::*;
+    use virustotal_rs::mcp::oauth::OAuthState;
 
-    /// Return the startup text for one redirect URI.
-    fn text_for(redirect_uri: &str) -> String {
-        let config =
-            OAuthConfig::new("client", "http://localhost:8080").with_redirect_uri(redirect_uri);
-        startup_text("127.0.0.1:3000".parse().unwrap(), &config).unwrap()
+    /// The text must list the callback path that the server really registers.
+    fn lists_registered_callback(redirect_uri: &str) -> bool {
+        let config = OAuthConfig::default().with_redirect_uri(redirect_uri);
+        let state = OAuthState::new(config).unwrap();
+        let line = format!("  GET  {:<20} - OAuth callback\n", state.callback_path());
+        routes_text(redirect_uri).unwrap().contains(&line)
     }
 
     #[test]
     fn lists_the_default_callback_path() {
-        let text = text_for("http://127.0.0.1:3000/oauth/callback");
+        let uri = "http://127.0.0.1:3000/oauth/callback";
+        assert!(lists_registered_callback(uri));
+        let text = routes_text(uri).unwrap();
         assert!(text.contains("  GET  /oauth/callback      - OAuth callback\n"));
         assert!(text.contains("  1. GET http://127.0.0.1:3000/oauth/authorize\n"));
     }
 
     #[test]
     fn lists_a_custom_callback_path_instead_of_the_default() {
-        let text = text_for("https://mcp.example.com/callback?tenant=a");
+        let uri = "https://mcp.example.com/callback?tenant=a";
+        assert!(lists_registered_callback(uri));
+        let text = routes_text(uri).unwrap();
         assert!(text.contains("  GET  /callback            - OAuth callback\n"));
         assert!(!text.contains("/oauth/callback"));
         assert!(text.contains("  1. GET https://mcp.example.com/oauth/authorize\n"));
