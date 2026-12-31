@@ -63,7 +63,7 @@ The base URL is joined with relative endpoint paths. A custom URL should therefo
 - include the required API version path; and
 - end with `/` so URL joining preserves the final path segment.
 
-The SDK sends `x-apikey` to the configured base URL. An upload may also go to VirusTotal itself, but only when the upload URL or a redirect points there. When another call is redirected to a different host, such as a download from a storage host, the SDK reads that address without the key and without your custom headers, apart from the user agent. A host that only moves from HTTP to HTTPS counts as the same one, and another port counts as a different one. A write that is redirected to a different host is refused. Never use an untrusted proxy or an accidental non-production host with a real key.
+The SDK sends `x-apikey` to the configured base URL. An upload, or the lookup of its one-time URL, may also go to VirusTotal itself, but only when the upload URL or a redirect points there. When another call is redirected to a different host, such as a download from a storage host, the SDK reads that address without the key and without your custom headers, apart from the user agent. A host that only moves from HTTP to HTTPS counts as the same one, and another port counts as a different one. A write that is redirected to a different host is refused. Never use an untrusted proxy or an accidental non-production host with a real key.
 
 ## Rate limits and quotas
 
