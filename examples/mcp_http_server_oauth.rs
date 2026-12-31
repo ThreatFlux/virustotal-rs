@@ -44,7 +44,7 @@
 //! | `OAUTH_CLIENT_ID` | OAuth client ID | `virustotal-mcp-client` |
 //! | `OAUTH_CLIENT_SECRET` | OAuth client secret | None (public client) |
 //! | `OAUTH_AUTH_SERVER_URL` | Authorization server URL | `http://localhost:8080` |
-//! | `OAUTH_REDIRECT_URI` | OAuth redirect URI | `http://<HTTP_ADDR>/oauth/callback` |
+//! | `OAUTH_REDIRECT_URI` | OAuth redirect URI, a full `http` or `https` URL | `http://<HTTP_ADDR>/oauth/callback` |
 //! | `OAUTH_SCOPES` | Comma-separated scopes | `mcp,profile` |
 
 #[cfg(feature = "mcp-oauth")]
@@ -156,7 +156,14 @@ fn print_config(http_addr: SocketAddr, oauth_config: &OAuthConfig) {
 /// List the routes that the server registers and the sign-in steps for one redirect URI.
 #[cfg(feature = "mcp-oauth")]
 fn routes_text(redirect_uri: &str) -> Result<String, Box<dyn std::error::Error>> {
-    let redirect = url::Url::parse(redirect_uri)?;
+    // Without a scheme, `localhost:3000/callback` still parses, with `localhost` as the scheme.
+    let redirect = url::Url::parse(redirect_uri)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+        .ok_or(
+            "OAUTH_REDIRECT_URI must be a full http or https URL, \
+             such as http://127.0.0.1:3000/oauth/callback",
+        )?;
     // The server answers the callback on the redirect URI's path.
     let callback_path = redirect.path();
     // The sign-in cookie is only sent back to the host that set it, so start there.
@@ -208,5 +215,21 @@ mod tests {
         assert!(text.contains("  GET  /callback            - OAuth callback\n"));
         assert!(!text.contains("/oauth/callback"));
         assert!(text.contains("  1. GET https://mcp.example.com/oauth/authorize\n"));
+    }
+
+    #[test]
+    fn refuses_a_redirect_uri_that_is_not_a_full_web_address() {
+        for uri in [
+            "localhost:3000/oauth/callback",
+            "127.0.0.1:3000/oauth/callback",
+            "/oauth/callback",
+            "oauth/callback",
+            "ftp://localhost/oauth/callback",
+            "http://",
+            "",
+        ] {
+            let error = routes_text(uri).unwrap_err().to_string();
+            assert!(error.starts_with("OAUTH_REDIRECT_URI must be"), "{uri}");
+        }
     }
 }
