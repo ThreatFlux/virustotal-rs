@@ -17,7 +17,7 @@
 # Refresh trust data and its package provenance together. Distroless currently
 # has fixed CA data but stale package metadata; never globally dismiss the
 # advisory while older published images still trust the distrusted roots.
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS trust-store
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS trust-store
 
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && \
@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     rm -rf /var/lib/apt/lists/*
 
 # Verified Rust 1.101.0 on Alpine 3.24 (musl); multi-arch index digest
-FROM rust:1.101.0-alpine3.24@sha256:2f9eeb0e956710d5c1b119d41ce874662fbfa2e53cf9dd05b8e78584c16ab013 AS rust-base
+FROM rust:1.101.0-alpine3.24@sha256:35e1d77c3d3b5ba76e45a220f399bb331f6fdec5542b902bbbf76f4cd5c925ac AS rust-base
 
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 

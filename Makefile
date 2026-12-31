@@ -28,10 +28,10 @@ install-tools:
 	@cargo outdated --version 2>/dev/null | grep -Eq "(^| )0\.20\.0($$| )" || cargo install cargo-outdated --version 0.20.0 --locked
 	@cargo deny --version 2>/dev/null | grep -Eq "(^| )0\.22\.3($$| )" || cargo install cargo-deny --version 0.22.3 --locked
 	@cargo llvm-cov --version 2>/dev/null | grep -Eq "(^| )0\.9\.4($$| )" || cargo install cargo-llvm-cov --version 0.9.4 --locked
-	@cargo hack --version 2>/dev/null | grep -Eq "(^| )0\.6\.47($$| )" || cargo install cargo-hack --version 0.6.47 --locked
+	@cargo hack --version 2>/dev/null | grep -Eq "(^| )0\.6\.48($$| )" || cargo install cargo-hack --version 0.6.48 --locked
 	@cargo deadlinks --version 2>/dev/null | grep -Eq "(^| )0\.8\.1($$| )" || cargo install cargo-deadlinks --version 0.8.1 --locked
 	@cargo geiger --version 2>/dev/null | grep -Eq "(^| )0\.14\.0($$| )" || cargo install cargo-geiger --version 0.14.0 --locked
-	@cargo supply-chain --version 2>/dev/null | grep -Eq "(^| )0\.3\.8($$| )" || cargo install cargo-supply-chain --version 0.3.8 --locked
+	@cargo supply-chain --version 2>/dev/null | grep -Eq "(^| )0\.3\.9($$| )" || cargo install cargo-supply-chain --version 0.3.9 --locked
 	@cargo semver-checks --version 2>/dev/null | grep -Eq "(^| )0\.52\.0($$| )" || cargo install cargo-semver-checks --version 0.52.0 --locked
 	@echo "✅ Tools installed"
 
