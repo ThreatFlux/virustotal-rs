@@ -168,6 +168,8 @@ bearer token for MCP requests.
 | `SSL_CERT_FILE` | None; set in the container image | PEM file with more certificate authorities to trust for the provider |
 
 - The provider and callback URLs need HTTPS, except on loopback hosts.
+- A sign-in has to start on the same host as `OAUTH_REDIRECT_URI`, because its cookie is
+  only sent back to that host. `localhost` and `127.0.0.1` count as different hosts.
 - A started sign-in is valid for ten minutes and for one callback.
 - Each client may start 30 sign-ins at once. That budget refills at 30 per minute. The
   client is known by its network address: an IPv4 address counts by itself, also when it

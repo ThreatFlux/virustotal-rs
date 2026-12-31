@@ -19,7 +19,7 @@
 //! export HTTP_ADDR="127.0.0.1:3000"
 //! export OAUTH_CLIENT_ID="virustotal-mcp-client"
 //! export OAUTH_AUTH_SERVER_URL="http://localhost:8080"
-//! export OAUTH_REDIRECT_URI="http://localhost:3000/oauth/callback"
+//! export OAUTH_REDIRECT_URI="http://127.0.0.1:3000/oauth/callback"
 //!
 //! # Run the server
 //! cargo run --example mcp_http_server_oauth --features mcp-oauth
@@ -27,9 +27,11 @@
 //!
 //! # OAuth Flow
 //!
-//! 1. Start authorization: GET /oauth/authorize
+//! 1. Start authorization: GET /oauth/authorize, on the same host as `OAUTH_REDIRECT_URI`,
+//!    because the sign-in cookie belongs to that host
 //! 2. User is redirected to authorization server
-//! 3. Authorization server redirects back to /oauth/callback with code
+//! 3. Authorization server redirects back to the path of `OAUTH_REDIRECT_URI`
+//!    (`/oauth/callback` by default) with code
 //! 4. Server exchanges code for access token
 //! 5. Client uses access token for MCP requests
 //!
@@ -42,7 +44,7 @@
 //! | `OAUTH_CLIENT_ID` | OAuth client ID | `virustotal-mcp-client` |
 //! | `OAUTH_CLIENT_SECRET` | OAuth client secret | None (public client) |
 //! | `OAUTH_AUTH_SERVER_URL` | Authorization server URL | `http://localhost:8080` |
-//! | `OAUTH_REDIRECT_URI` | OAuth redirect URI | `http://localhost:3000/oauth/callback` |
+//! | `OAUTH_REDIRECT_URI` | OAuth redirect URI | `http://<HTTP_ADDR>/oauth/callback` |
 //! | `OAUTH_SCOPES` | Comma-separated scopes | `mcp,profile` |
 
 #[cfg(feature = "mcp-oauth")]
@@ -50,7 +52,10 @@ use std::{env, net::SocketAddr};
 #[cfg(feature = "mcp-oauth")]
 use virustotal_rs::{
     ApiTier,
-    mcp::{oauth::OAuthConfig, transport::ServerConfig},
+    mcp::{
+        oauth::{OAuthConfig, OAuthState},
+        transport::ServerConfig,
+    },
 };
 
 #[tokio::main]
@@ -91,7 +96,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let oauth_config = load_oauth_config(http_addr)?;
     let debug = env::var("DEBUG").is_ok();
 
-    print_config(http_addr, &oauth_config);
+    println!("{}", startup_text(http_addr, &oauth_config)?);
 
     let config = ServerConfig::new()
         .api_key(api_key)
@@ -134,32 +139,76 @@ fn load_oauth_config(http_addr: SocketAddr) -> Result<OAuthConfig, Box<dyn std::
     Ok(oauth_config)
 }
 
+/// Describe the settings, the routes that the server registers and the sign-in steps.
 #[cfg(feature = "mcp-oauth")]
-fn print_config(http_addr: SocketAddr, oauth_config: &OAuthConfig) {
-    println!("🚀 Starting VirusTotal MCP Server with OAuth 2.1 Authentication");
-    println!("📍 Server Address: {}", http_addr);
-    println!("🔐 OAuth Client ID: {}", oauth_config.client_id);
-    println!("🔗 Auth Server: {}", oauth_config.auth_server_url);
-    println!("↩️  Redirect URI: {}", oauth_config.redirect_uri);
-    println!("🎯 Scopes: {}", oauth_config.scopes.join(", "));
-    println!(
-        "🔒 PKCE: {}",
-        if oauth_config.use_pkce {
-            "Enabled"
-        } else {
-            "Disabled"
-        }
-    );
-    println!();
-    println!("📋 Available endpoints:");
-    println!("  GET  /health              - Health check");
-    println!("  GET  /oauth/authorize     - Start OAuth flow");
-    println!("  GET  /oauth/callback      - OAuth callback");
-    println!("  POST /                    - MCP requests (requires auth)");
-    println!();
-    println!("🔧 Example OAuth flow:");
-    println!("  1. GET http://{}/oauth/authorize", http_addr);
-    println!("  2. Complete authorization on auth server");
-    println!("  3. Use returned access token for MCP requests");
-    println!();
+fn startup_text(
+    http_addr: SocketAddr,
+    oauth_config: &OAuthConfig,
+) -> Result<String, Box<dyn std::error::Error>> {
+    // The server answers the callback on this path, so ask the same code for it.
+    let state = OAuthState::new(oauth_config.clone())?;
+    let callback_path = state.callback_path();
+    // The sign-in cookie is only sent back to the host that set it, so start there.
+    let sign_in_origin = url::Url::parse(&oauth_config.redirect_uri)?
+        .origin()
+        .ascii_serialization();
+    let client_id = &oauth_config.client_id;
+    let auth_server = &oauth_config.auth_server_url;
+    let redirect_uri = &oauth_config.redirect_uri;
+    let scopes = oauth_config.scopes.join(", ");
+    let pkce = if oauth_config.use_pkce {
+        "Enabled"
+    } else {
+        "Disabled"
+    };
+
+    Ok(format!(
+        "\
+🚀 Starting VirusTotal MCP Server with OAuth 2.1 Authentication
+📍 Server Address: {http_addr}
+🔐 OAuth Client ID: {client_id}
+🔗 Auth Server: {auth_server}
+↩️  Redirect URI: {redirect_uri}
+🎯 Scopes: {scopes}
+🔒 PKCE: {pkce}
+
+📋 Available endpoints:
+  GET  /health              - Health check
+  GET  /oauth/authorize     - Start OAuth flow
+  GET  {callback_path:<20} - OAuth callback
+  POST /                    - MCP requests (requires auth)
+
+🔧 Example OAuth flow:
+  1. GET {sign_in_origin}/oauth/authorize
+  2. Complete authorization on auth server
+  3. Use returned access token for MCP requests
+"
+    ))
+}
+
+#[cfg(all(test, feature = "mcp-oauth"))]
+mod tests {
+    use super::*;
+
+    /// Return the startup text for one redirect URI.
+    fn text_for(redirect_uri: &str) -> String {
+        let config =
+            OAuthConfig::new("client", "http://localhost:8080").with_redirect_uri(redirect_uri);
+        startup_text("127.0.0.1:3000".parse().unwrap(), &config).unwrap()
+    }
+
+    #[test]
+    fn lists_the_default_callback_path() {
+        let text = text_for("http://127.0.0.1:3000/oauth/callback");
+        assert!(text.contains("  GET  /oauth/callback      - OAuth callback\n"));
+        assert!(text.contains("  1. GET http://127.0.0.1:3000/oauth/authorize\n"));
+    }
+
+    #[test]
+    fn lists_a_custom_callback_path_instead_of_the_default() {
+        let text = text_for("https://mcp.example.com/callback?tenant=a");
+        assert!(text.contains("  GET  /callback            - OAuth callback\n"));
+        assert!(!text.contains("/oauth/callback"));
+        assert!(text.contains("  1. GET https://mcp.example.com/oauth/authorize\n"));
+    }
 }
