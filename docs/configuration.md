@@ -25,7 +25,7 @@ Environment helpers and binaries use these variables:
 | `ClientUtils::from_common_env()` | First present: `VIRUSTOTAL_API_KEY`, `VT_API_KEY`, `VTI_API_KEY` |
 | `ClientUtils::from_private_env()` | First present: `VT_PRIVATE_API_KEY`, `VIRUSTOTAL_PRIVATE_API_KEY` |
 | `vt-cli` | `--api-key`, then `VTI_API_KEY` |
-| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; optional `VIRUSTOTAL_API_TIER` and `MCP_ALLOWED_ORIGINS` (comma-separated web origins whose pages may use the HTTP server) |
+| `mcp_server` | Requires `VIRUSTOTAL_API_KEY`; see [MCP server](#mcp-server) for the rest |
 
 Use `VIRUSTOTAL_API_KEY` for new library integrations. The additional names exist for compatibility with existing applications and examples.
 
@@ -46,7 +46,7 @@ Use `VIRUSTOTAL_API_KEY` for new library integrations. The additional names exis
 
 The retry and limiter compatibility setters remain callable, but `retry_config`, `advanced_retry_config`, and `rate_limiter` do not change the returned `Client`. Use the standalone retry and limiter utilities explicitly.
 
-`header`, `headers`, and `user_agent` now apply to every HTTP request format. Invalid single-header syntax is ignored for compatibility; invalid user-agent values fail at build time. Headers cannot override `x-apikey`, `Authorization`, `Host`, or `Content-Length`. API-key debug output is redacted and shared client/HeaderUtils credential headers are marked sensitive. Public file uploads use the shared multipart transport, including API errors and local throttling. A later `Client::with_timeout` preserves these settings.
+`header`, `headers`, and `user_agent` apply to every HTTP request format. Invalid single-header syntax is ignored for compatibility; invalid user-agent values fail at build time. Headers cannot override `x-apikey`, `Authorization`, `Host`, or `Content-Length`. API-key debug output is redacted and shared client/HeaderUtils credential headers are marked sensitive. Public file uploads use the shared multipart transport, including API errors and local throttling. A later `Client::with_timeout` preserves these settings.
 
 `with_tier_detection()` is applied, but it guesses from API-key format and length. It is not an account lookup and cannot establish actual privileges. Prefer `.tier(ApiTier::Public)` or `.tier(ApiTier::Premium)` explicitly.
 
@@ -93,8 +93,9 @@ use virustotal_rs::{RetryConfig, client_utils::RetryUtils};
 # let client = ClientBuilder::new().api_key("redacted").tier(ApiTier::Public).build()?;
 
 let config = RetryConfig::new(3, Duration::from_secs(1));
+let files = client.files();
 let report = RetryUtils::retry_request(
-    || client.files().get("44d88612fea8a8f36de82e1278abb02f"),
+    || files.get("44d88612fea8a8f36de82e1278abb02f"),
     &config,
 )
 .await?;
@@ -114,3 +115,57 @@ Public file/URL submission and private scanning have different visibility and li
 Core and enhanced collection iterators preserve existing query parameters and encode opaque cursors as query values. An empty page with a continuation cursor does not complete collection. Empty or missing cursors terminate iteration; server-provided next URLs are not followed.
 
 Both iterators default to 1,000 pages and 1,000,000 items. Use `with_bounds` with positive `NonZeroUsize` limits for a different budget. Repeated cursors, cycles, and exhausted bounds return errors instead of silently returning partial results. A manual `next_batch` caller receives the current distinct page before a repeated cursor is reported on the next call. Page size zero is rejected before any request. These bounds limit collection across pages, not the byte size of a single HTTP response.
+
+## MCP server
+
+`mcp_server` reads these variables when it starts. A missing required value, an
+unknown `SERVER_MODE`, or an invalid `HTTP_ADDR` stops it before it listens.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VIRUSTOTAL_API_KEY` | Required | Key for every VirusTotal request |
+| `VIRUSTOTAL_API_TIER` | Public | `Premium` or `premium` turns off the local rate limiter |
+| `SERVER_MODE` | `http` | `http` or `stdio` |
+| `HTTP_ADDR` | `127.0.0.1:8080`; `0.0.0.0:8080` in the container image | Listen address |
+| `MCP_ALLOWED_ORIGINS` | None | Comma-separated web origins whose pages may use the HTTP server |
+| `LOG_LEVEL` | `info` | Level of the log on stderr |
+
+The sign-ins below apply to HTTP only. `ENABLE_JWT` and `ENABLE_OAUTH` count as on
+with any value, also `false`; leave them unset to turn a sign-in off. The server
+refuses to start if the binary lacks the matching feature. If both are set, OAuth is
+used. `GET /health` never needs a sign-in, so an orchestrator can probe it.
+
+### JWT
+
+Needs the `mcp-jwt` feature.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ENABLE_JWT` | Unset | Require a bearer token |
+| `JWT_SECRET` | Required | HMAC signing secret |
+| `JWT_EXPIRY_SECONDS` | `86400` | Lifetime of issued tokens |
+| `MCP_AUTH_USERNAME`, `MCP_AUTH_PASSWORD` | None | Login for `POST /auth/token`. Without both, the server issues no tokens and accepts only those that you sign yourself |
+| `MCP_AUTH_ROLE` | `readonly` | Role in issued tokens: `readonly` or `admin` |
+
+### OAuth
+
+Needs the `mcp-oauth` feature. A browser signs in at `GET /oauth/authorize`, and the
+callback returns the provider's credentials as JSON. Use the access token as the
+bearer token for MCP requests.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ENABLE_OAUTH` | Unset | Require a bearer token from the provider |
+| `OAUTH_AUTH_SERVER_URL` | Required | Base URL of the provider |
+| `OAUTH_REDIRECT_URI` | Required | Callback URL that you registered with the provider. The server answers on its path |
+| `OAUTH_CLIENT_ID` | `virustotal-mcp-client` | Client ID |
+| `OAUTH_CLIENT_SECRET` | None | Client secret, if the provider needs one |
+| `OAUTH_SCOPES` | `mcp,profile` | Comma-separated scopes. A grant that lacks one is refused |
+| `SSL_CERT_FILE` | None; set in the container image | PEM file with more certificate authorities to trust for the provider |
+
+- The provider and callback URLs need HTTPS, except on loopback hosts.
+- A started sign-in is valid for ten minutes and for one callback.
+- Each client address may start 30 sign-ins at once and 30 per minute after that.
+  Forwarding headers are ignored, so all clients behind a reverse proxy share one
+  budget.
+- A token without `expires_in` is accepted for one hour.

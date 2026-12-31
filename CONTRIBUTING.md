@@ -24,7 +24,7 @@ The installer resolves Git's hooks directory for normal checkouts and worktrees,
 and preserves unrelated existing hooks. Run the full `make ci-local` gate before
 pushing or opening a pull request.
 
-For integration-style examples, export either `VIRUSTOTAL_API_KEY` or `VT_API_KEY`.
+Integration-style examples read `VIRUSTOTAL_API_KEY`, `VT_API_KEY`, `VTI_API_KEY`, or `VT_PRIVATE_API_KEY`. Check the source of the one you run.
 
 ## Commit Guidelines
 

@@ -13,15 +13,16 @@ manually, `auto-release.yml` calls the pinned ThreatFlux reusable release workfl
 1. Looks at commits since the last tag
 2. Chooses a patch, minor, or major bump
 3. Verifies the latest `CI` and `Security` runs for the target `main` commit succeeded
-4. Updates `Cargo.toml` and `Cargo.lock`
-5. Commits the version bump
-6. Creates and pushes a new `v*` tag
+4. Opens or updates a release pull request from `automation/release` that bumps
+   the version in `Cargo.toml` and `Cargo.lock`
+5. Once that pull request is merged and `CI` and `Security` pass on `main`,
+   creates the `v*` tag and a draft GitHub Release
 
-The release commit and tag are pushed as the `threatflux-automation` GitHub App
+The release pull request and tag are created as the `threatflux-automation` GitHub App
 (organization variable `TF_AUTOMATION_APP_ID` and secret
 `TF_AUTOMATION_APP_PRIVATE_KEY`). Unlike a `GITHUB_TOKEN` push, an App push
-starts workflows: the tag starts `release.yml` through its `push: tags` trigger,
-and the release commit gets the usual `main` checks. The reusable workflow
+starts workflows: the pull request gets the usual checks, and the tag starts
+`release.yml` and `docker.yml` through their `push: tags` triggers. The reusable workflow
 dispatches `release.yml` itself only when no App is configured and it releases
 with `GITHUB_TOKEN`; if the App token cannot be minted, the run fails instead.
 
@@ -31,13 +32,17 @@ with `GITHUB_TOKEN`; if the App token cannot be minted, the run fails instead.
 2. Builds `vt-cli` and `mcp_server` for Linux (x86_64 glibc and musl, arm64),
    macOS (arm64, x86_64), and Windows (x86_64), each with a SHA-256 checksum
 3. Generates a CycloneDX SBOM
-4. Creates the GitHub Release and uploads the archives, checksums, and SBOM.
+4. Creates or updates the draft GitHub Release and uploads the archives, checksums, and SBOM.
    The notes are the `## [X.Y.Z]` section of `CHANGELOG.md`, which replaces the
    commit list auto-release writes (it only lists `feat`, `fix`, and breaking
    commits). Without a section, existing notes with content are kept and an
    empty or heading-only body is replaced with the commits since the last tag.
 5. Publishes the crate to crates.io through
    [trusted publishing](https://crates.io/docs/trusted-publishing)
+6. Publishes the draft GitHub Release
+
+`docker.yml` builds, tests, and scans the MCP server image for each platform and
+pushes it to `ghcr.io/threatflux/virustotal-rs-mcp`. The `latest` tag follows `main`.
 
 ### crates.io trusted publishing
 
@@ -56,7 +61,7 @@ the `prerelease` input) are not published.
 
 ### Dry runs
 
-Both workflows can be rehearsed from the Actions tab or the CLI without
+`auto-release.yml` and `release.yml` can be rehearsed from the Actions tab or the CLI without
 creating a commit, tag, release, or crates.io version:
 
 ```bash
@@ -75,24 +80,6 @@ PRs leave the current package version in place and use Conventional Commits to
 select the next release. Do not add a second automatic versioning path or publish
 a crate while validating an implementation. `cargo publish --dry-run` verifies
 packaging without uploading it.
-
-## Compatibility for the October 2026 refresh
-
-Development and hosted stable checks use Rust 1.99.0; the consumer MSRV remains
-1.97.1 and has a separate CI job. `jsonwebtoken` 11, `dirs` 7, and `tower-http` 0.7
-are internal to the existing optional integrations: their changed nominal types
-are not exposed through this SDK's public parameters or fields.
-
-The Elasticsearch crate only publishes alpha releases. The `cli` feature now uses
-the existing stable `reqwest` dependency for the report examples' REST operations.
-`cli::elasticsearch::ElasticsearchClient` supports Basic authentication, index
-management, search, count, and exact newline-delimited bulk bodies. URLs with
-embedded credentials are rejected; use the separate `--es-username` and
-`--es-password` example options. Redirects are disabled and non-successful HTTP
-statuses are errors. Bulk callers still inspect the JSON `errors` field, because
-individual operations can fail within an HTTP 200 response. The compiled CLI
-continues to expose its existing Download command. The former implicit
-`elasticsearch` Cargo feature remains as an empty compatibility alias.
 
 ## Manual Release
 

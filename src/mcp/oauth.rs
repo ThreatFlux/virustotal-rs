@@ -1,8 +1,8 @@
 //! OAuth 2.1 authentication implementation for MCP server
 //!
-//! This module provides OAuth 2.1 authorization flow support with PKCE,
-//! automatic token refresh, and authorization server metadata discovery
-//! following the MCP 2025-03-26 Authorization Specification.
+//! This module provides the OAuth 2.1 authorization code flow with PKCE, token
+//! refresh, and a type for authorization server metadata. The MCP server does not
+//! publish or discover that metadata.
 
 use super::oauth_protocol as oauth2;
 use anyhow::{Result as AnyhowResult, anyhow};

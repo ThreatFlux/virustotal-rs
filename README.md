@@ -18,6 +18,21 @@
 > [!IMPORTANT]
 > This is an independent, community-maintained project. It is not affiliated with, endorsed by, or maintained by VirusTotal or Google.
 
+## Table of contents
+
+- [Why virustotal-rs?](#why-virustotal-rs)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Feature flags](#feature-flags)
+- [Operational expectations](#operational-expectations)
+- [Examples](#examples)
+- [Optional binaries](#optional-binaries)
+- [Google Threat Intelligence](#google-threat-intelligence)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Support and security](#support-and-security)
+- [License](#license)
+
 ## Why virustotal-rs?
 
 - Async API v3 client built on `reqwest`, `tokio`, and strongly typed resource models.
@@ -135,15 +150,19 @@ Read [configuration and runtime behavior](docs/configuration.md) before deployin
 
 All examples are compile-checked by CI. Many integration examples call live endpoints or mutate remote state, so inspect them before execution.
 
-| Start here | What it demonstrates | Access |
+Examples read the key from different variables. The table names the one that each
+file listed there needs; for the others, look for `API_KEY` in the source.
+
+| Start here | What it demonstrates | Key variable and access |
 | --- | --- | --- |
-| [`quickstart.rs`](examples/quickstart.rs) | Build a public-tier client and fetch one file report | API key |
-| [`test_file.rs`](examples/test_file.rs) | Detailed file metadata and analysis output | API key |
-| [`test_urls.rs`](examples/test_urls.rs) | URL scan, report, relationships, comments, and votes | API key; mutates state |
-| [`test_collections.rs`](examples/test_collections.rs) | Collection lifecycle and indicators | Privilege-dependent; mutates state |
-| [`test_livehunt.rs`](examples/test_livehunt.rs) | Livehunt rulesets, notifications, and permissions | Premium/privileged |
-| [`test_private_files.rs`](examples/test_private_files.rs) | Private-file operations | Private Scanning license |
-| [`mcp_stdio_server.rs`](examples/mcp_stdio_server.rs) | Embedded MCP server over stdio | `mcp` feature |
+| [`quickstart.rs`](examples/quickstart.rs) | Build a public-tier client and fetch one file report | `VIRUSTOTAL_API_KEY` |
+| [`test_file.rs`](examples/test_file.rs) | Detailed file metadata and analysis output | `VTI_API_KEY` |
+| [`test_urls.rs`](examples/test_urls.rs) | URL scan, report, relationships, comments, and votes | `VT_API_KEY`; mutates state |
+| [`test_collections.rs`](examples/test_collections.rs) | Collection lifecycle and indicators | `VT_API_KEY`; privilege-dependent; mutates state |
+| [`test_livehunt.rs`](examples/test_livehunt.rs) | Livehunt rulesets, notifications, and permissions | `VT_API_KEY`; premium/privileged |
+| [`test_private_files.rs`](examples/test_private_files.rs) | Private-file operations | `VT_PRIVATE_API_KEY`; Private Scanning license |
+| [`mcp_stdio_server.rs`](examples/mcp_stdio_server.rs) | Embedded MCP server over stdio | `VIRUSTOTAL_API_KEY`; `mcp` feature |
+| [`download_hashes_from_file.rs`](examples/download_hashes_from_file.rs) | Files or JSON reports for a list of hashes, such as [`sample_hashes.txt`](examples/sample_hashes.txt) | `VTI_API_KEY`; downloads need a premium key |
 
 The [`examples/`](examples/) directory contains additional focused coverage for graphs, feeds, behaviors, Retrohunt, Sigma, YARA, users, groups, private URLs, and iterator utilities.
 
@@ -174,6 +193,66 @@ Use `mcp-jwt` or `mcp-oauth` instead of `mcp` to compile the corresponding authe
 
 The server speaks MCP `2026-07-28` and still accepts clients that open with `initialize`. Over HTTP it refuses requests that a web page on another site makes. To let a site's pages use the server, list it in `MCP_ALLOWED_ORIGINS`, for example `https://app.example.com`. The server asks for a sign-in only when it is built with `mcp-jwt` or `mcp-oauth` and started with these settings. Without a sign-in, every page on a listed site can use your API key.
 
+The [configuration guide](docs/configuration.md#mcp-server) lists every variable and what each sign-in checks.
+
+### MCP container image
+
+`ghcr.io/threatflux/virustotal-rs-mcp` holds the MCP server for `linux/amd64` and `linux/arm64`, built with both sign-in features:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -e VIRUSTOTAL_API_KEY \
+  ghcr.io/threatflux/virustotal-rs-mcp:latest
+```
+
+The container listens on all of its interfaces and starts without a sign-in unless you set `ENABLE_JWT` or `ENABLE_OAUTH`. Anyone who can reach the port can then use your API key, so publish it on loopback only, as above, or turn a sign-in on.
+
+| Tag | Content |
+| --- | --- |
+| `X.Y.Z`, `vX.Y.Z` | One release |
+| `latest` | The newest tested build of `main`, which can hold unreleased changes |
+| Full commit SHA | The build of that commit |
+
+Use only these tags from `0.5.2` on. `main`, `0`, `0.3`, `0.4`, and the `0.3.x` and `0.4.x` versions are an earlier Debian-based image that is no longer updated.
+
+## Google Threat Intelligence
+
+Enable the `gti` feature for licensed collection search, batch downloads,
+streaming hourly IOC deltas, threat profiles, reports, vulnerabilities, and bulk
+indicator summaries. Supply an integration name and version. See the
+[Google TIP integration guide](https://gtidocs.virustotal.com/docs/tip-integration-guide).
+
+```rust,no_run
+use virustotal_rs::{ApiTier, Client, gti::IocKind};
+
+# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+let client = Client::new(std::env::var("VIRUSTOTAL_API_KEY")?.into(), ApiTier::Premium)?;
+let gti = client.gti("ExampleTIP/1.0")?;
+let reports = gti.collections("collection_type:report", None).await?;
+for report in reports.data {
+    // Choose smaller pages for indicators with large attributes.
+    let page = gti.batch_with_limit(&report.id, IocKind::Domain, None, None, Some(100)).await?;
+    println!("{} domains on the first page", page.data.len());
+}
+# Ok(())
+# }
+```
+
+`gti.threat_profiles()`, `gti.reports()`, and `gti.vulnerabilities()` cover those
+resources, and `gti.mitre_tree(id)` and `gti.subscribe(id, preferences)` work for any
+threat. `gti.summarize(&iocs)` looks up as many as 1,000 indicators at once. VirusTotal
+adds the indicators you send to its dataset, where the community can see them.
+
+To get GTI's verdict (`gti_assessment`) on ordinary file, URL, domain, and IP address
+reports, name your tool with `ClientBuilder::tool("ExampleTIP/1.0")`.
+
+Follow each page's `meta.cursor` until absent. For hourly packages use
+`gti.deltas(utc_hour, kind)` and read `next_indicator()` until it returns
+`None`. For these packages the timeout covers connection, response headers and each
+active chunk read. It does not run while the consumer processes records.
+It still limits the total request duration for JSON pages.
+Checkpoint only after durable writes. Keep the newest modification timestamp
+per indicator and reconcile its curated relationships.
+
 ## Documentation
 
 - [API reference](https://docs.rs/virustotal-rs)
@@ -197,8 +276,7 @@ The repository pins stable Rust 1.101.0 in `rust-toolchain.toml`; consumers reta
 
 ## Support and security
 
-- Use [GitHub issues](https://github.com/ThreatFlux/virustotal-rs/issues) for reproducible SDK bugs and feature requests.
-- Use [GitHub Discussions](https://github.com/ThreatFlux/virustotal-rs/discussions) for usage questions when available.
+- Use [GitHub issues](https://github.com/ThreatFlux/virustotal-rs/issues) for reproducible SDK bugs, feature requests, and questions.
 - Report vulnerabilities privately according to [SECURITY.md](SECURITY.md).
 - For API access, quota, policy, or service issues, contact VirusTotal through its official support channels.
 
@@ -214,42 +292,3 @@ Licensed under either the [MIT License](LICENSE) or the
 Built and maintained by [ThreatFlux](https://github.com/ThreatFlux)
 
 </div>
-
-### Google Threat Intelligence
-
-Enable the `gti` feature for licensed collection search, batch downloads,
-streaming hourly IOC deltas, threat profiles, reports, vulnerabilities, and bulk
-indicator summaries. Supply an integration name and version. See the
-[Google TIP integration guide](https://gtidocs.virustotal.com/docs/tip-integration-guide).
-
-```rust,no_run
-use virustotal_rs::{ApiTier, Client, gti::IocKind};
-
-# async fn example() -> Result<(), Box<dyn std::error::Error>> {
-let client = Client::new(std::env::var("VT_API_KEY")?.into(), ApiTier::Premium)?;
-let gti = client.gti("ExampleTIP/1.0")?;
-let reports = gti.collections("collection_type:report", None).await?;
-for report in reports.data {
-    // Choose smaller pages for indicators with large attributes.
-    let page = gti.batch_with_limit(&report.id, IocKind::Domain, None, None, Some(100)).await?;
-    println!("{} domains on the first page", page.data.len());
-}
-# Ok(())
-# }
-```
-
-`gti.threat_profiles()`, `gti.reports()`, and `gti.vulnerabilities()` cover those
-resources, and `gti.mitre_tree(id)` and `gti.subscribe(id, preferences)` work for any
-threat. `gti.summarize(&iocs)` looks up as many as 1,000 indicators at once. VirusTotal
-adds the indicators you send to its dataset, where the community can see them.
-
-To get GTI's verdict (`gti_assessment`) on ordinary file, URL, domain, and IP address
-reports, name your tool with `ClientBuilder::tool("ExampleTIP/1.0")`.
-
-Follow each page's `meta.cursor` until absent. For hourly packages use
-`gti.deltas(utc_hour, kind)` and read `next_indicator()` through clean EOF.
-For hourly packages the timeout covers connection, response headers and each
-active chunk read. It does not run while the consumer processes records.
-It still limits the total request duration for JSON pages.
-Checkpoint only after durable writes. Keep the newest modification timestamp
-per indicator and reconcile its curated relationships.

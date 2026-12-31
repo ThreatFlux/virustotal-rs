@@ -2,7 +2,7 @@
 
 `virustotal-rs` exposes VirusTotal API v3 resources as typed clients on [`Client`](https://docs.rs/virustotal-rs/latest/virustotal_rs/struct.Client.html). This inventory is derived from the `Client` accessor implementations in `src/`; it describes SDK resource coverage, not a guarantee that every operation, response field, or VirusTotal account can use every endpoint.
 
-Reviewed **2026-12-29** against the published VirusTotal and Google Threat Intelligence references. The dated [feature plan](sdk-feature-plan.md) records verified gaps, implemented slices, compatibility limits, and deferred surfaces.
+The clients follow the published VirusTotal and Google Threat Intelligence references. Their tests use payloads in the documented form, not a live account.
 
 ## Resource clients
 
@@ -27,14 +27,14 @@ Reviewed **2026-12-29** against the published VirusTotal and Google Threat Intel
 
 The crate also exports typed analysis objects, metadata, votes, display helpers, URL builders, pagination adapters, and retry utilities. Browse the [API reference](https://docs.rs/virustotal-rs) for method-level signatures.
 
-## Current protocol additions
+## Analysis, search, and URL clients
 
 - `analyses().get_report(id)` and `wait_for_completion(id, options)` use `AnalysisReport`, which accepts null engine verdicts and preserves object/attribute/engine extensions and future status strings. Polling succeeds only on `completed`; request failures, time limits, and exhausted attempts return errors. The default policy uses a 15-second interval, a 300-second total deadline, and at most 20 reads. Caller-selected item typing and descriptor retrieval use the documented single-object envelopes.
-- `search().search_objects(...)` and `intelligence_search_objects(...)` return extensible objects with their context and page metadata. Object iterators share the SDK's bounded cursor behavior; page metadata is available through the page methods. Intelligence search requires premium privileges, and its new page method validates `1..=300` limits.
-- Legacy `SearchResult` now chooses its variant from the response's `type`, preserving its existing enum layout. Unknown types are supported through the extensible object APIs. Ascending sort directions, cursors, and snippet IDs are encoded correctly.
+- `search().search_objects(...)` and `intelligence_search_objects(...)` return extensible objects with their context and page metadata. Object iterators share the SDK's bounded cursor behavior; page metadata is available through the page methods. Intelligence search requires premium privileges, and its page method validates `1..=300` limits.
+- Legacy `SearchResult` chooses its variant from the response's `type`, preserving its existing enum layout. Unknown types are supported through the extensible object APIs. Ascending sort directions, cursors, and snippet IDs are encoded correctly.
 - `urls().get_last_serving_ip_address_object(id)` returns one typed IP object. `get_network_location::<T>(id)` reads one domain or IP object; use `serde_json::Value` to retain either shape.
 
-These additions have offline mock/fixture tests; they were not exercised against a live account. [The model example](../examples/current_api_models.rs) runs without credentials or network access.
+[The model example](../examples/current_api_models.rs) runs without credentials or network access.
 
 ## Access model
 
@@ -55,7 +55,8 @@ Prefer an explicit tier. `EnhancedClientBuilder::with_tier_detection()` only use
 - The legacy `get_last_serving_ip_address` method returns the single object as a list of one; `get_last_serving_ip_address_object` returns it typed.
 - VirusTotal Monitor, VT Augment, GTI Attack Surface Management, Digital Threat Monitoring, GTI alerts, and the Agentic API are not exposed.
 - Creating and changing GTI reports is a private preview, and its replies aren't documented. `reports().create()` expects the new report back.
-- The API catalog also includes fields and operations outside the selected audit; existing clients are partial coverage, not a declaration that every current or preview API is implemented.
+- Existing clients are partial coverage, not a declaration that every current or preview API is implemented.
+- The MCP server offers tools only: no resources, prompts, or structured tool output.
 - Private APIs, feeds, hunting, administrative operations, downloads, and some relationships require account-specific access.
 - Mutating methods can create scans, comments, votes, collections, graphs, rulesets, jobs, or other remote objects.
 - Examples are compile-checked, but live behavior depends on API availability, account permissions, and fixture freshness.
