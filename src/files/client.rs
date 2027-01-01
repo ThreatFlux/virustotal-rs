@@ -188,13 +188,7 @@ impl<'a> FileClient<'a> {
     pub async fn download(&self, file_id: &str) -> Result<Vec<u8>> {
         let download_url = self.get_download_url(file_id).await?;
 
-        let response = self
-            .client
-            .http_client()
-            .get(&download_url)
-            .send()
-            .await
-            .map_err(crate::Error::from)?;
+        let response = self.client.read_address(&download_url).await?;
 
         if response.status().is_success() {
             response

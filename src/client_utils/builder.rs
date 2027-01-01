@@ -135,7 +135,8 @@ impl EnhancedClientBuilder {
         self
     }
 
-    /// Set a custom header for every request.
+    /// Set a custom header for every request. A read that goes on to another host leaves it
+    /// behind, unless it is `User-Agent`.
     ///
     /// Invalid header syntax is ignored for compatibility. Credential, host, and
     /// content-length overrides are rejected by [`Self::build`].
@@ -152,7 +153,8 @@ impl EnhancedClientBuilder {
         self
     }
 
-    /// Set custom headers for every request.
+    /// Set custom headers for every request. A read that goes on to another host leaves them
+    /// behind, apart from `User-Agent`.
     ///
     /// Credential, host, and content-length overrides are rejected by [`Self::build`].
     pub fn headers(mut self, headers: HeaderMap) -> Self {
@@ -160,7 +162,7 @@ impl EnhancedClientBuilder {
         self
     }
 
-    /// Set the user agent for every request.
+    /// Set the user agent for every request, also when a read goes on to another host.
     ///
     /// This takes precedence over a User-Agent supplied through [`Self::headers`].
     pub fn user_agent<U: Into<String>>(mut self, user_agent: U) -> Self {

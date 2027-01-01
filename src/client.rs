@@ -6,11 +6,16 @@ use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::redirect::Policy;
 use reqwest::{Client as ReqwestClient, Method, RequestBuilder, Response};
 use serde::{Serialize, de::DeserializeOwned};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
 
+mod redirects;
+
+use redirects::{Transports, cached};
+
 const BASE_URL: &str = "https://www.virustotal.com/api/v3/";
+const USER_AGENT_NAME: &str = concat!("virustotal-rs/", env!("CARGO_PKG_VERSION"));
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const LARGE_UPLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
@@ -23,8 +28,10 @@ pub struct Client {
     timeout: Duration,
     /// Whether the caller chose the timeout
     explicit_timeout: bool,
-    /// Built for the first upload, see [`Self::upload_client`]
-    upload_client: Arc<OnceLock<ReqwestClient>>,
+    /// Clients that treat redirects differently, built when first needed
+    transports: Arc<Transports>,
+    /// Off for the GTI client, which reads its redirects itself
+    follow_redirects: bool,
     headers: HeaderMap,
     api_key_header: HeaderValue,
 }
@@ -38,7 +45,7 @@ impl Client {
             // An address can hold an archive password or a signature.
             .referer(false)
             .timeout(DEFAULT_TIMEOUT)
-            .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(USER_AGENT_NAME)
             .build()
             .map_err(Error::from)?;
 
@@ -52,7 +59,8 @@ impl Client {
             base_url,
             timeout: DEFAULT_TIMEOUT,
             explicit_timeout: false,
-            upload_client: Arc::default(),
+            transports: Arc::default(),
+            follow_redirects: true,
             headers: HeaderMap::new(),
             api_key_header,
         })
@@ -76,11 +84,12 @@ impl Client {
         client.http_client = ReqwestClient::builder()
             // An address can hold an archive password or a signature.
             .referer(false)
-            .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(USER_AGENT_NAME)
             .redirect(reqwest::redirect::Policy::none())
             .default_headers(client.headers.clone())
             .connect_timeout(self.timeout)
             .build()?;
+        client.follow_redirects = false;
         Ok(crate::gti::GtiClient(client))
     }
 
@@ -113,6 +122,8 @@ impl Client {
         }
     }
 
+    /// The HTTP client for addresses outside the API, such as a signed download URL.
+    /// Its requests don't carry the API key, but they do carry your custom headers.
     pub fn http_client(&self) -> &ReqwestClient {
         &self.http_client
     }
@@ -155,7 +166,7 @@ impl Client {
 
     fn rebuild_http_client(&mut self) -> Result<()> {
         self.http_client = self.http_client_builder().build()?;
-        self.upload_client = Arc::default();
+        self.transports = Arc::default();
         Ok(())
     }
 
@@ -164,14 +175,14 @@ impl Client {
             // An address can hold an archive password or a signature.
             .referer(false)
             .timeout(self.timeout)
-            .user_agent(format!("virustotal-rs/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(USER_AGENT_NAME)
             .default_headers(self.headers.clone())
     }
 
     pub fn with_base_url(mut self, base_url: &str) -> Result<Self> {
         self.base_url = Url::parse(base_url)
             .map_err(|e| Error::bad_request(format!("Invalid base URL: {}", e)))?;
-        self.upload_client = Arc::default();
+        self.transports = Arc::default();
         Ok(self)
     }
 
@@ -200,21 +211,13 @@ impl Client {
     where
         T: DeserializeOwned,
     {
-        self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
         let request = self
-            .http_client
-            .request(Method::POST, url)
-            .header("x-apikey", self.api_key_header.clone())
+            .keyed_request(Method::POST, endpoint)?
             .header("Accept", "application/json")
             .form(form);
+        self.rate_limiter.check_rate_limit().await?;
 
-        let response = request.send().await.map_err(Error::from)?;
+        let response = self.send_keyed(request).await?;
         self.parse_response(response).await
     }
 
@@ -364,21 +367,13 @@ impl Client {
                 "Request headers cannot override credentials, host, or content length",
             ));
         }
-        self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
         let request = self
-            .http_client
-            .request(Method::DELETE, url)
-            .header("x-apikey", self.api_key_header.clone())
+            .keyed_request(Method::DELETE, endpoint)?
             .header("Accept", "application/json")
             .header(header_name, header_value);
+        self.rate_limiter.check_rate_limit().await?;
 
-        request.send().await.map_err(Error::from)
+        self.send_keyed(request).await
     }
 
     pub async fn patch<B, T>(&self, endpoint: &str, body: &B) -> Result<T>
@@ -501,21 +496,19 @@ impl Client {
 
     /// Like the ordinary HTTP client, but it refuses a redirect to another service.
     fn upload_client(&self) -> Result<ReqwestClient> {
-        if let Some(client) = self.upload_client.get() {
-            return Ok(client.clone());
-        }
-        let base = self.base_url.clone();
-        let redirects = Policy::custom(move |attempt| {
-            if attempt.previous().len() > 5 {
-                attempt.error("too many redirects")
-            } else if trusted_upload(attempt.url(), &base) {
-                attempt.follow()
-            } else {
-                attempt.error("upload redirected to another service")
-            }
-        });
-        let client = self.http_client_builder().redirect(redirects).build()?;
-        Ok(self.upload_client.get_or_init(|| client).clone())
+        cached(&self.transports.upload, || {
+            let base = self.base_url.clone();
+            let redirects = Policy::custom(move |attempt| {
+                if attempt.previous().len() > 5 {
+                    attempt.error("too many redirects")
+                } else if trusted_upload(attempt.url(), &base) {
+                    attempt.follow()
+                } else {
+                    attempt.error("upload redirected to another service")
+                }
+            });
+            self.http_client_builder().redirect(redirects)
+        })
     }
 
     async fn send_multipart<T>(
@@ -551,52 +544,29 @@ impl Client {
     where
         B: Serialize,
     {
-        self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
-        let mut request = self.build_request(method, url);
+        let mut request = self
+            .keyed_request(method, endpoint)?
+            // The GTI client has no default deadline because it streams packages.
+            .timeout(self.timeout)
+            .header("Accept", "application/json");
 
         if let Some(body) = body {
             request = request.json(&body);
         }
 
-        let response = request.send().await.map_err(Error::from)?;
-        Ok(response)
+        self.rate_limiter.check_rate_limit().await?;
+        self.send_keyed(request).await
     }
 
     async fn request_raw(&self, method: Method, endpoint: &str) -> Result<Response> {
         let request = self.prepare_raw_request(method, endpoint).await?;
-        request.send().await.map_err(Error::from)
+        self.send_keyed(request).await
     }
 
     async fn prepare_raw_request(&self, method: Method, endpoint: &str) -> Result<RequestBuilder> {
+        let request = self.keyed_request(method, endpoint)?;
         self.rate_limiter.check_rate_limit().await?;
-
-        let url = self
-            .base_url
-            .join(endpoint)
-            .map_err(|e| Error::bad_request(format!("Invalid endpoint: {}", e)))?;
-
-        Ok(self.build_request_raw(method, url))
-    }
-
-    fn build_request(&self, method: Method, url: Url) -> RequestBuilder {
-        self.http_client
-            .request(method, url)
-            // The GTI client has no default deadline because it streams packages.
-            .timeout(self.timeout)
-            .header("x-apikey", self.api_key_header.clone())
-            .header("Accept", "application/json")
-    }
-
-    fn build_request_raw(&self, method: Method, url: Url) -> RequestBuilder {
-        self.http_client
-            .request(method, url)
-            .header("x-apikey", self.api_key_header.clone())
+        Ok(request)
     }
 
     pub(crate) async fn parse_response<T>(&self, response: Response) -> Result<T>

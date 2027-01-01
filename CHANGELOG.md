@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
+### Security
+
+- The API key no longer follows a redirect to another host. VirusTotal redirects some downloads to a storage host, and ZIP files, private files, sandbox recordings, feed batches and collection exports sent the key along. Custom headers, apart from the user agent, stay behind as well. `files().download()` never sent the key to the signed address of a file, and now leaves the same headers out there too. A write that is redirected to another host is now refused instead of repeated there. Uploads, and the lookup of a one-time upload URL, keep their rule from 1.0.0: they and the key may also go to VirusTotal over HTTPS, and nowhere else outside the configured service.
+- `Client::get()` and the other calls that take an endpoint refuse a whole address outside the configured service, instead of sending it the API key. To read another address without the key, use `http_client()`.
+
+### Changed
+
+- The lowest accepted versions of `async-compression`, `futures-util`, `reqwest`, `serde_json`, `thiserror` and `uuid` are the current stable releases.
+
 ## [1.0.0] - 2026-12-29
 
 Upgrading from 0.6? [`docs/upgrading.md`](https://github.com/ThreatFlux/virustotal-rs/blob/main/docs/upgrading.md) lists what can stop your code from compiling.

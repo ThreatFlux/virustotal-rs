@@ -63,7 +63,7 @@ flowchart TB
 
 ### VirusTotal resource clients
 
-The top-level resource modules (`analysis`, `files`, `urls`, `domains`, `ip_addresses`, `comments`, `search`, `collections`, `livehunt`, `retrohunt`, `graphs`, and others) each expose a focused client plus the types required to deserialize that API family.
+The top-level resource modules (`analysis`, `files`, `urls`, `domains`, `ip_addresses`, `comments`, `search`, `collections`, `livehunt`, `retrohunt`, `graphs`, and others) each expose a focused client plus the types required to deserialize that API family. `src/gti/` holds the Google Threat Intelligence clients behind the `gti` feature.
 
 ### Shared developer ergonomics
 
@@ -75,6 +75,8 @@ The top-level resource modules (`analysis`, `files`, `urls`, `domains`, `ip_addr
 
 - `src/cli/` and `src/bin/vt-cli.rs` wrap the SDK for command-line usage. Only Download is currently exposed by the binary; the other command modules remain dormant. `src/cli/elasticsearch.rs` supplies stable HTTP operations for the optional indexing examples.
 - `src/mcp/` and `src/bin/mcp_server.rs` expose the SDK through Model Context Protocol transports, including optional JWT and OAuth flows.
+- `src/mcp/oauth_protocol/` is an adapted copy of the public `oauth2` 5.0.0 crate, because that release still depends on Chrono, which the SDK avoids. `third_party/oauth2/` keeps the original archive, the licenses, and a hash of every adapted file. `tests/maintained_time_custody.rs` compares them, so update `SOURCE.json` with any change there. Go back to the crate once a stable release drops Chrono and supports the current `reqwest`.
+- `Dockerfile` builds the MCP server and `tini` as static musl binaries on a distroless base, so the image ships no shared libraries, shell, or package manager.
 
 ## Design Notes
 

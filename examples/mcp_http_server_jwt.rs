@@ -10,25 +10,26 @@
 //! - `HTTP_ADDR`: Server address (default: 127.0.0.1:3000)  
 //! - `JWT_SECRET`: Custom JWT secret (optional, auto-generated if not set)
 //! - `JWT_EXPIRY_SECONDS`: Token expiration in seconds (default: 86400/24 hours)
+//! - `MCP_AUTH_USERNAME`, `MCP_AUTH_PASSWORD`: Login for `/auth/token`, which refuses
+//!   every request unless both are set
+//! - `MCP_AUTH_ROLE`: Role in the tokens that this login gets, `readonly` (default) or
+//!   `admin`. `/auth/refresh` needs a valid token instead, and keeps its role
 //! - `DEBUG`: Enable debug logging (optional)
 //!
 //! ### Running:
 //! ```bash
-//! VIRUSTOTAL_API_KEY=your_key cargo run --example mcp_http_server_jwt --features mcp-jwt
+//! VIRUSTOTAL_API_KEY=your_key MCP_AUTH_USERNAME=your_name MCP_AUTH_PASSWORD=your_password \
+//!   cargo run --example mcp_http_server_jwt --features mcp-jwt
 //! ```
 //!
 //! ### Authentication:
-//! 1. Get a token: `curl -X POST http://127.0.0.1:3000/auth/token -H "Content-Type: application/json" -d '{"username": "admin", "password": "admin123"}'`
+//! 1. Get a token: `curl -X POST http://127.0.0.1:3000/auth/token -H "Content-Type: application/json" -d '{"username": "your_name", "password": "your_password"}'`
 //! 2. Use token: `curl -X POST http://127.0.0.1:3000/ -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d '{"jsonrpc": "2.0", "method": "tools/list", "id": 1}'`
-//!
-//! ### Default Credentials:
-//! - Admin: `admin` / `admin123` (full permissions)
-//! - User: `user` / `user123` (read-only permissions)
 //!
 //! ### Test with MCP Inspector:
 //! ```bash
 //! # First get a token
-//! TOKEN=$(curl -s -X POST http://127.0.0.1:3000/auth/token -H "Content-Type: application/json" -d '{"username": "admin", "password": "admin123"}' | jq -r '.access_token')
+//! TOKEN=$(curl -s -X POST http://127.0.0.1:3000/auth/token -H "Content-Type: application/json" -d '{"username": "your_name", "password": "your_password"}' | jq -r '.access_token')
 //!
 //! # Then use with inspector (note: inspector may need manual token configuration)
 //! npx @modelcontextprotocol/inspector http://127.0.0.1:3000
@@ -168,12 +169,12 @@ fn print_endpoints_info() {
     println!();
 }
 
-/// Print default credentials
+/// Print where the login comes from
 #[cfg(feature = "mcp-jwt")]
 fn print_credentials_info() {
-    println!("🔑 Default credentials:");
-    println!("   Admin: admin / admin123 (full permissions)");
-    println!("   User:  user / user123   (read-only permissions)");
+    println!("🔑 Login for /auth/token:");
+    println!("   Set MCP_AUTH_USERNAME and MCP_AUTH_PASSWORD. There are no default credentials.");
+    println!("   MCP_AUTH_ROLE is readonly (default) or admin");
     println!();
 }
 
@@ -190,7 +191,7 @@ fn print_token_example(addr: &std::net::SocketAddr) {
     println!("💡 Get a token:");
     println!("   curl -X POST http://{}/auth/token \\", addr);
     println!("        -H \"Content-Type: application/json\" \\");
-    println!("        -d '{{\"username\": \"admin\", \"password\": \"admin123\"}}'");
+    println!("        -d '{{\"username\": \"your_name\", \"password\": \"your_password\"}}'");
     println!();
 }
 

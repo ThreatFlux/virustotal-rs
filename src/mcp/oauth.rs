@@ -1,8 +1,8 @@
 //! OAuth 2.1 authentication implementation for MCP server
 //!
-//! This module provides OAuth 2.1 authorization flow support with PKCE,
-//! automatic token refresh, and authorization server metadata discovery
-//! following the MCP 2025-03-26 Authorization Specification.
+//! This module provides the OAuth 2.1 authorization code flow with PKCE, token
+//! refresh, and a type for authorization server metadata. The MCP server does not
+//! publish or discover that metadata.
 
 use super::oauth_protocol as oauth2;
 use anyhow::{Result as AnyhowResult, anyhow};
@@ -79,6 +79,38 @@ impl OAuthConfig {
             return Err(anyhow!("OAuth URL requires HTTPS outside loopback hosts"));
         }
         Ok(())
+    }
+
+    /// Parse a redirect URI if the HTTP server accepts it as its callback.
+    ///
+    /// Used by the server and by the example that prints its routes. Not a stable API.
+    #[doc(hidden)]
+    pub fn http_callback(redirect_uri: &str) -> AnyhowResult<url::Url> {
+        // Without a scheme, `localhost:3000/callback` still parses, as scheme `localhost`.
+        let callback = url::Url::parse(redirect_uri)
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+            .ok_or_else(|| {
+                anyhow!(
+                    "OAuth redirect URI must be a full http or https URL, \
+                     such as http://127.0.0.1:3000/oauth/callback"
+                )
+            })?;
+        if callback.fragment().is_some()
+            || matches!(callback.path(), "/" | "/health" | "/oauth/authorize")
+        {
+            return Err(anyhow!(
+                "OAuth redirect URI must have a path of its own and no fragment"
+            ));
+        }
+        // The router panics on such a segment, because it used to mark a path parameter.
+        if callback.path().contains("/:") || callback.path().contains("/*") {
+            return Err(anyhow!(
+                "OAuth redirect URI must not have a path segment that starts with : or *"
+            ));
+        }
+        Self::require_secure_transport(redirect_uri)?;
+        Ok(callback)
     }
 
     /// Create a new OAuth configuration

@@ -80,7 +80,7 @@ body:
     attributes:
       label: SDK Version
       description: What version of virustotal-rs are you using?
-      placeholder: "0.1.0"
+      placeholder: "1.0.0"
     validations:
       required: true
 
@@ -89,7 +89,7 @@ body:
     attributes:
       label: Rust Version
       description: What version of Rust are you using? (run `rustc --version`)
-      placeholder: "rustc 1.95.0"
+      placeholder: "rustc 1.97.1"
     validations:
       required: true
 
@@ -125,6 +125,8 @@ body:
       description: Which optional features are you using?
       options:
         - label: Default features only
+        - label: CLI
+        - label: Google Threat Intelligence (`gti`)
         - label: MCP (Model Context Protocol)
         - label: MCP with JWT authentication
         - label: MCP with OAuth authentication
