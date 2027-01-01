@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `mcp_stdio_server` example writes its log to stderr. It went to stdout, between the JSON-RPC messages.
+- The `oauth_client_test` example starts with `/health`. It requested `/oauth/metadata`, which the server does not have, and stopped there.
+
 ## [1.0.1] - 2026-12-30
 
 ### Security
