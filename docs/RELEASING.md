@@ -3,9 +3,9 @@
 ## Automated Release Path
 
 Routine releases are driven by [Conventional Commits](https://www.conventionalcommits.org/).
-Before a release, move the `[Unreleased]` entries in `CHANGELOG.md` into a dated
-`## [X.Y.Z] - YYYY-MM-DD` section for the version auto-release will cut (its dry
-run reports it), so the GitHub Release carries the curated notes.
+Add user-visible changes to the `[Unreleased]` section of `CHANGELOG.md` as you
+go. The release pull request moves them into a dated `## [X.Y.Z] - YYYY-MM-DD`
+section, so the GitHub Release carries the curated notes.
 
 When either the `CI` or `Security` workflow finishes on `main`, or when triggered
 manually, `auto-release.yml` calls the pinned ThreatFlux reusable release workflow:
@@ -14,7 +14,8 @@ manually, `auto-release.yml` calls the pinned ThreatFlux reusable release workfl
 2. Chooses a patch, minor, or major bump
 3. Verifies the latest `CI` and `Security` runs for the target `main` commit succeeded
 4. Opens or updates a release pull request from `automation/release` that bumps
-   the version in `Cargo.toml` and `Cargo.lock`
+   the version in `Cargo.toml` and `Cargo.lock`, dates the `CHANGELOG.md` section
+   and shows `vt-cli --version` before and after the bump in a comment
 5. Once that pull request is merged and `CI` and `Security` pass on `main`,
    creates the `v*` tag and a draft GitHub Release
 
