@@ -10,6 +10,10 @@ has their notes.
 
 ## [Unreleased]
 
+### Removed
+
+- The MCP server images older than `0.5.2` are deleted from `ghcr.io/threatflux/virustotal-rs-mcp`, with the tags `main`, `0`, `0.3`, `0.4`, `0.3.x` and `0.4.x`. Use `latest` or a version from `0.5.2` on.
+
 ## [1.0.1] - 2026-12-30
 
 ### Security

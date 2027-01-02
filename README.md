@@ -212,7 +212,7 @@ The container listens on all of its interfaces and starts without a sign-in unle
 | `latest` | The newest tested build of `main`, which can hold unreleased changes |
 | Full commit SHA | The build of that commit |
 
-Use only these tags from `0.5.2` on. `main`, `0`, `0.3`, `0.4`, and the `0.3.x` and `0.4.x` versions are an earlier Debian-based image that is no longer updated.
+The oldest version is `0.5.2`. The Debian-based images before it, with the tags `main`, `0`, `0.3`, `0.4`, `0.3.x` and `0.4.x`, have been deleted.
 
 ## Google Threat Intelligence
 
