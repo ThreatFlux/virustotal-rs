@@ -10,11 +10,6 @@ has their notes.
 
 ## [Unreleased]
 
-### Fixed
-
-- The `mcp_stdio_server` example writes its log to stderr. It went to stdout, between the JSON-RPC messages.
-- The `oauth_client_test` example starts with `/health`. It requested `/oauth/metadata`, which the server does not have, and stopped there.
-
 ## [1.0.1] - 2026-12-30
 
 ### Security
@@ -25,6 +20,11 @@ has their notes.
 ### Changed
 
 - The lowest accepted versions of `async-compression`, `futures-util`, `reqwest`, `serde_json`, `thiserror` and `uuid` are the current stable releases.
+
+### Fixed
+
+- The `mcp_stdio_server` example writes its log to stderr. It went to stdout, between the JSON-RPC messages.
+- The `oauth_client_test` example starts with `/health`. It requested `/oauth/metadata`, which the server does not have, and stopped there.
 
 ## [1.0.0] - 2026-12-29
 
