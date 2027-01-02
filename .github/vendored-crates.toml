@@ -1,0 +1,15 @@
+# Each vendored crate, and what an upstream release must have before the copy can go.
+# .github/workflows/vendored-crates.yml compares this with crates.io every week. Format:
+# https://github.com/ThreatFlux/github_actions/blob/main/docs/VENDORED_CRATES.md
+schema = 1
+
+[[crate]]
+name = "oauth2"
+version = "5.0.0"
+path = "src/mcp/oauth_protocol"
+reason = "Stable releases up to 5.1 depend on chrono, which the SDK avoids. Version 6 uses jiff instead and leaves reqwest 0.13 to the oauth2-reqwest crate."
+drop-when = [
+  { dependency = "chrono", absent = true },
+  { crate = "oauth2-reqwest", dependency = "oauth2", allows = [">=6"] },
+  { crate = "oauth2-reqwest", dependency = "reqwest", allows = [">=0.13"] },
+]
