@@ -1,0 +1,19 @@
+name: Vendored Crates
+
+# Compare .github/vendored-crates.toml with crates.io, and open one issue when
+# a stable release can replace the adapted oauth2 source.
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Vendored Crates
+    permissions:
+      contents: read
+      issues: write
+    uses: ThreatFlux/github_actions/.github/workflows/reusable-vendored-crates.yml@11885e816897925ddac819453d7fc19ae06ec7b2 # main
