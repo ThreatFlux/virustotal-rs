@@ -11,5 +11,6 @@ reason = "Stable releases up to 5.1 depend on chrono, which the SDK avoids. Vers
 drop-when = [
   { dependency = "chrono", absent = true },
   { crate = "oauth2-reqwest", dependency = "oauth2", allows = [">=6"] },
-  { crate = "oauth2-reqwest", dependency = "reqwest", allows = [">=0.13"] },
+  # The reqwest line this SDK uses. Change it here when Cargo.toml moves to a newer one.
+  { crate = "oauth2-reqwest", dependency = "reqwest", allows = [">=0.13.6, <0.14"] },
 ]
